@@ -46,7 +46,8 @@ console.log("Env: " + env);
 
 global.config = config[env];
 
-mongoose.connect(global.config.url + "/" + global.config.dbString);
+// MONGO_URL overrides config.json, e.g. mongodb://mongo:27017 in docker-compose
+mongoose.connect((process.env.MONGO_URL || global.config.url) + "/" + global.config.dbString);
 
 mongoose.connection.once('open', function() {
 

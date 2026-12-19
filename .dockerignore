@@ -1,0 +1,7 @@
+node_modules
+.git
+.idea
+dist
+public/app
+*.log
+.DS_Store

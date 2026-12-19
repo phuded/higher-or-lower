@@ -1,19 +1,20 @@
-FROM node
-
-RUN mkdir -p /opt/higherorlower
-
-COPY package.json /opt/higherorlower/
-COPY config.json /opt/higherorlower/
-COPY .babelrc /opt/higherorlower/
-
-COPY public /opt/higherorlower/public
-COPY src /opt/higherorlower/src
-
-WORKDIR /opt/higherorlower/
-
-RUN yarn install --ignore-engines --production=true --non-interactive
+# Build stage: install everything (incl. Vite/Tailwind) and build client + server
+FROM node:22-alpine AS build
+WORKDIR /opt/higherorlower
+COPY package.json yarn.lock ./
+RUN yarn install --frozen-lockfile --non-interactive
+COPY . .
 RUN yarn build
 
-ENTRYPOINT ["yarn", "serve"]
-
+# Runtime stage: production dependencies and built output only
+FROM node:22-alpine
+WORKDIR /opt/higherorlower
+ENV NODE_ENV=production PORT=8080
+COPY package.json yarn.lock ./
+RUN yarn install --frozen-lockfile --production --non-interactive && yarn cache clean
+COPY config.json ./
+COPY --from=build /opt/higherorlower/dist ./dist
+COPY --from=build /opt/higherorlower/public ./public
+USER node
 EXPOSE 8080
+CMD ["node", "dist/server.js"]

@@ -2,7 +2,6 @@ node_modules/*
 .idea/*
 dist/*
 .DS_Store
-yarn.lock
 higherorlower.tar
 yarn-error.log
 package-lock.json
