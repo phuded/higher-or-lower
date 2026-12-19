@@ -351,6 +351,15 @@ export function App() {
     return null;
   }
 
+  // The header: back to the menu (games list, new game), from anywhere. A game in progress
+  // stays one tap away ("Back to current game").
+  function goToMenu() {
+    setActiveTab("game");
+    setSetupView("form");
+    if (game) setShowMenu(true);
+    window.scrollTo({top: 0, behavior: "smooth"});
+  }
+
   function switchPlayer() {
     signOut();
     setIsAdmin(false);
@@ -692,7 +701,7 @@ export function App() {
     <div className="app-shell">
       <header className="app-header">
         <div className="app-header-inner mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <button className="flex items-center gap-3 text-left" onClick={() => setActiveTab("game")}>
+          <button className="flex items-center gap-3 text-left" onClick={goToMenu} aria-label="Back to the menu">
             <Logo />
             <span className="leading-tight">
               <span className="block font-display text-lg font-bold tracking-tight text-white sm:text-xl">Higher <span className="text-gold">or</span> Lower</span>
