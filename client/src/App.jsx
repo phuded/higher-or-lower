@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {ListOrdered, Play, Spade, Trophy} from "lucide-react";
-import {accessHeaders, inviteLink, saveAccess, seatToken, takeInviteToken} from "./access";
+import {accessHeaders, inviteLink, ownerToken, saveAccess, seatToken, takeInviteToken} from "./access";
 import {cn} from "./lib/utils";
 import {useLiveGame} from "./live";
 import {api, formBody} from "./lib/api";
@@ -46,7 +46,9 @@ export function App() {
   const gameOver = game?.cardsLeft === 0;
   // In secured games you can only play from a device that holds your seat
   const hasSeat = Boolean(game) && (!game.secured || Boolean(seatToken(game._id, loggedInPlayer)));
-  const canPlay = isGameActive && !gameOver && !cardAnimation && hasSeat && (game.playAsAnyone || currentPlayer === loggedInPlayer);
+  const canPlay = isGameActive && !gameOver && !game.paused && !cardAnimation && hasSeat && (game.playAsAnyone || currentPlayer === loggedInPlayer);
+  // The creator's device holds the owner token (games from before tokens: the named owner)
+  const isGameOwner = Boolean(game) && (game.secured ? Boolean(ownerToken(game._id)) : game.owner === loggedInPlayer);
   const canBet = canPlay && (game.betAnyCard || (currentCard?.value > 5 && currentCard?.value < 11));
   const maxBet = game?.limitBetsToOne ? 1 : 4;
 
@@ -87,6 +89,18 @@ export function App() {
       }
       return {left: lane.current, current: next.currentCard};
     });
+
+    if (previous && !previous.paused && next.paused) {
+      showNotice(next.owner === me ? "Game paused. Everyone rejoins from their own link." : `${next.owner} paused the game. Open it again when you're ready to play.`, "default", 5000);
+      return;
+    }
+    if (previous?.paused && !next.paused) {
+      // Taken out by "continue without them": that notice is already showing
+      if (next.players.find((player) => player.name === me)?.active === false) return;
+      showNotice("Everyone's back. Game on!", "turn", 3500);
+      navigator.vibrate?.(120);
+      return;
+    }
 
     const turnTaken = previous && guessCount(next) > guessCount(previous);
     if (turnTaken && next.status === false && next.fingersToDrink > 0) {
@@ -147,6 +161,9 @@ export function App() {
         markJoined(added);
       }
       removed.forEach((name) => showNotice(`${name} left the game.`));
+      if ((data.playerUpdates.removed || []).includes(me)) {
+        showNotice("You've been taken out of this game. Open your link again to rejoin.", "error", 6000);
+      }
     }
     if (data.game) {
       applyRemoteGame(data.game);
@@ -478,6 +495,51 @@ export function App() {
     exitGame();
   }
 
+  // Creator only: pause, carry on, carry on without whoever isn't back, or remove one player
+  async function setPaused(paused, withoutMissing = false) {
+    if (!game) return;
+    try {
+      const next = await api(`/api/games/${game._id}/pause`, {
+        method: "PUT",
+        headers: accessHeaders(game._id, loggedInPlayer),
+        body: formBody({paused, withoutMissing})
+      });
+      applyRemoteGame(next);
+    } catch (error) {
+      showNotice(error.status === 409 ? "Still waiting for players to come back." : "Couldn't change that. Try again.", "error");
+    }
+  }
+
+  // Rejoining a paused game marks you as back (the server resumes once everyone is)
+  async function imBack() {
+    if (!game || !loggedInPlayer) return;
+    try {
+      const next = await api(`/api/games/${game._id}/players`, {
+        method: "PUT",
+        headers: accessHeaders(game._id, loggedInPlayer),
+        body: formBody({players: [loggedInPlayer]})
+      });
+      applyRemoteGame(next);
+    } catch {
+      showNotice("Couldn't reach the game. Try again.", "error");
+    }
+  }
+
+  async function removePlayer(name) {
+    if (!game) return;
+    try {
+      const next = await api(`/api/games/${game._id}/players`, {
+        method: "PUT",
+        headers: accessHeaders(game._id, loggedInPlayer),
+        body: formBody({playersToRemove: [name]})
+      });
+      applyRemoteGame(next);
+      showNotice(`${name} is out of the game. Their scores stay on the board.`, "default", 3500);
+    } catch {
+      showNotice(`Couldn't remove ${name}.`, "error");
+    }
+  }
+
   async function deleteGame(gameId) {
     try {
       await api(`/api/games/${gameId}`, {method: "DELETE", headers: accessHeaders(gameId)});
@@ -550,6 +612,11 @@ export function App() {
               onPlay={playTurn}
               onBack={() => setShowMenu(true)}
               onLeave={leaveGame}
+              isOwner={isGameOwner}
+              onPause={() => setPaused(true)}
+              onContinue={(withoutMissing) => setPaused(false, withoutMissing)}
+              onRemovePlayer={removePlayer}
+              onImBack={() => imBack()}
               onShowScores={() => setActiveTab("scores")}
             />
           ) : (

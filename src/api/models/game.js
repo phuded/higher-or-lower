@@ -18,6 +18,8 @@ let gamePlayerSchema = new mongoose.Schema({
     seatToken: String,
     // True once someone has taken this seat on a device
     claimed: {type: Boolean, default: false},
+    // While the game is paused: has this player come back to the table yet?
+    back: {type: Boolean, default: true},
     stats: {type: gamePlayerStatsSchema, default: () => ({})}
 });
 
@@ -44,7 +46,10 @@ let gameSchema = new mongoose.Schema({
     bet: {type: Number, default: 0},
     fingersToDrink: {type: Number, default: 0},
     drinkType: String,
-    cardsLeft: Number
+    cardsLeft: Number,
+    // Paused by the creator: no turns until everyone is back (or the creator continues without them)
+    paused: {type: Boolean, default: false},
+    pausedAt: Date
 // optimisticConcurrency: every save checks the version it loaded, so two simultaneous
 // moves can't both be applied to the same card (the second one fails and is retried or refused)
 }, {timestamps: true, optimisticConcurrency: true});

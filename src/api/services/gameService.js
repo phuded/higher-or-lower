@@ -129,6 +129,11 @@ export async function updateGame(id, playerName, loggedInPlayerName, guess, bet,
         return res.status(400).send({error: "Cannot update game: " + id + ": Invalid current player: " + playerName});
     }
 
+    if(game.paused){
+
+        return res.status(409).send({error: "The game is paused"});
+    }
+
     // The move was made against a card that has since changed (someone else played first)
     if(Number.isInteger(expectedCardsLeft) && expectedCardsLeft !== game.cardsLeft){
 
@@ -292,6 +297,20 @@ async function applyPlayerChanges(id, newPlayers, playersToRemove, seatToken, ow
 
                 grantedSeats[newPlayer] = joinedSeat.seatToken;
             }
+
+            // Coming back to a paused game: you're back at the table
+            if(game.paused && !joinedSeat.back){
+
+                joinedSeat.back = true;
+                gameUpdated = true;
+            }
+        }
+
+        // Everyone still in the game is back: carry on automatically
+        if(game.paused && getAllActivePlayers(game.players).every(player => player.back)){
+
+            game.paused = false;
+            gameUpdated = true;
         }
     }
 
@@ -338,18 +357,12 @@ async function applyPlayerChanges(id, newPlayers, playersToRemove, seatToken, ow
 
     }
 
-    const currentPlayer = game.players.find(player => (player.name == game.currentPlayerName));
+    passTurnIfAway(game);
 
-    const isCurrentPlayerActive = currentPlayer.active;
+    // Someone left a paused game: if everyone who's left is back, carry on
+    if(game.paused && getAllActivePlayers(game.players).every(player => player.back)){
 
-    if(!isCurrentPlayerActive) {
-
-        const allActivePlayersIncCurrent = getAllActivePlayers(game.players, game.currentPlayerName);
-
-        const nextPlayer = getNextPlayer(game.currentPlayerName, allActivePlayersIncCurrent);
-
-        // Set next player
-        game.currentPlayerName = nextPlayer.name;
+        game.paused = false;
     }
 
     await game.save();
@@ -409,6 +422,104 @@ async function removeGame(id, res) {
     return res.send();
  };
 
+
+// If the current player has left, the turn passes to the next player still in the game
+function passTurnIfAway(game){
+
+    const currentPlayer = game.players.find(player => (player.name == game.currentPlayerName));
+
+    if(!currentPlayer || !currentPlayer.active) {
+
+        const allActivePlayersIncCurrent = getAllActivePlayers(game.players, game.currentPlayerName);
+
+        const nextPlayer = getNextPlayer(game.currentPlayerName, allActivePlayersIncCurrent);
+
+        game.currentPlayerName = nextPlayer.name;
+    }
+}
+
+// Pause a game, or carry on. Only the creator can do either.
+// Pausing sends everyone away: each player is "back" once they open the game again.
+// Carrying on needs everyone back, unless withoutMissing is set: then whoever isn't
+// back leaves the game (their stats stay on the scoreboard).
+export async function setPaused(id, paused, withoutMissing, ownerToken, res) {
+
+    let game;
+
+    try {
+        game = await Game.findById(id);
+    }
+    catch (e) {
+
+        return res.status(404).send();
+    }
+
+    if(!game){
+
+        return res.status(404).send();
+    }
+
+    if(!isOwner(game, ownerToken)){
+
+        return res.status(403).send({error: "Only the game's creator can pause or continue it"});
+    }
+
+    if(game.cardsLeft === 0){
+
+        return res.status(400).send({error: "The game is over"});
+    }
+
+    const playerUpdates = {added: [], removed: []};
+
+    if(paused){
+
+        game.paused = true;
+        game.pausedAt = new Date();
+        game.players.forEach(player => { player.back = false; });
+    }
+    else if(game.paused){
+
+        const missing = getAllActivePlayers(game.players).filter(player => !player.back);
+
+        if(missing.length && !withoutMissing){
+
+            return res.status(409).send({error: "Still waiting for players", waiting: missing.map(player => player.name)});
+        }
+
+        missing.forEach(player => {
+
+            player.active = false;
+            playerUpdates.removed.push(player.name);
+        });
+
+        if(getAllActivePlayers(game.players).length === 0){
+
+            return res.status(400).send({error: "Nobody is back yet"});
+        }
+
+        passTurnIfAway(game);
+
+        game.paused = false;
+    }
+
+    try {
+
+        await game.save();
+    }
+    catch (e) {
+
+        if(e.name === "VersionError"){
+
+            return res.status(409).send({error: "The game just changed, try again"});
+        }
+
+        throw e;
+    }
+
+    notifyClients(id, game, playerUpdates.removed.length ? playerUpdates : null);
+
+    return res.send(game);
+}
 
 // Invite links for every seat: only the game's creator may see these
 export async function getInvites(id, ownerToken, res) {

@@ -170,6 +170,35 @@ describe("live game", {skip: !mongoUp && "MongoDB is not running on localhost:27
         assert.equal(second.status, 200);
         await waitFor(ana, message => message.game?.cardsLeft === game.cardsLeft - 2 && message.game.currentPlayerName === "ana", "ana to get ben's move");
 
+        // Pausing: only the creator; no turns while paused; everyone rejoining resumes it
+        const pauseAs = (headers, body) => api(`/api/games/${game._id}/pause`, {method: "PUT", headers, body});
+        const rejoin = player => api(`/api/games/${game._id}/players`, {method: "PUT", headers: {"X-Seat-Token": access.seats[player]}, body: {"players[]": player}});
+
+        assert.equal((await pauseAs({"X-Seat-Token": access.seats.ben}, {paused: "true"})).status, 403);
+        assert.equal((await pauseAs({"X-Owner-Token": access.owner}, {paused: "true"})).status, 200);
+        await waitFor(benAgain, message => message.game?.paused === true, "ben to see the pause");
+
+        const pausedMove = await api(`/api/games/${game._id}`, {
+            method: "PUT",
+            headers: {"X-Seat-Token": access.seats.ana},
+            body: {bet: "0", guess: "true", playerName: "ana", loggedInPlayerName: "ana"}
+        });
+        assert.equal(pausedMove.status, 409);
+        assert.equal((await pauseAs({"X-Owner-Token": access.owner}, {paused: "false"})).status, 409, "can't continue while people are missing");
+
+        assert.equal((await rejoin("ana")).body.paused, true, "still paused with ben missing");
+        assert.equal((await rejoin("ben")).body.paused, false, "everyone back: game on");
+
+        // Continue without someone: they leave the game but keep their stats
+        await pauseAs({"X-Owner-Token": access.owner}, {paused: "true"});
+        await rejoin("ana");
+        const without = await pauseAs({"X-Owner-Token": access.owner}, {paused: "false", withoutMissing: "true"});
+        const benSeat = without.body.players.find(player => player.name === "ben");
+        assert.equal(without.body.paused, false);
+        assert.equal(benSeat.active, false);
+        assert.equal(benSeat.stats.guesses.length, 1);
+        assert.equal(without.body.currentPlayerName, "ana");
+
         // Deleting the game tells everyone and closes their sockets
         const closed = new Promise(resolve => ana.once("close", resolve));
         const deleted = await api(`/api/games/${game._id}`, {method: "DELETE", headers: {"X-Owner-Token": access.owner}});

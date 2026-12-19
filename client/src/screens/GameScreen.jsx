@@ -1,16 +1,17 @@
 import {useLayoutEffect, useRef, useState} from "react";
-import {ArrowDown, ArrowUp, Coins, Copy, Crown, Layers, LayoutGrid, ListOrdered, LogOut, Share2} from "lucide-react";
+import {ArrowDown, ArrowUp, Check, Coins, Copy, Crown, Layers, LayoutGrid, ListOrdered, LogOut, Pause, Play, Share2, UserMinus} from "lucide-react";
 import {Button} from "../components/button";
 import {cn} from "../lib/utils";
 import {activePlayers} from "../lib/game";
 import {ConnectionPill, PresenceDot, TablePill, InfoTile, ProgressBar, Avatar} from "../components/ui";
 import {ResultBadge, DeckStack, CardLane} from "../components/cards";
 
-export function GameScreen({game, players, loggedInPlayer, online, recentlyJoined, connection, onCopyInvite, currentBet, maxBet, canPlay, canBet, cardAnimation, cardLane, onBet, onPlay, onBack, onLeave, onShowScores}) {
+export function GameScreen({game, players, loggedInPlayer, online, recentlyJoined, connection, onCopyInvite, currentBet, maxBet, canPlay, canBet, cardAnimation, cardLane, onBet, onPlay, onBack, onLeave, isOwner, onPause, onContinue, onRemovePlayer, onImBack, onShowScores}) {
   const displayStatus = cardAnimation ? (cardAnimation.revealing ? cardAnimation.status : undefined) : game.status;
   const gameOver = game.cardsLeft === 0;
   const isMyTurn = game.currentPlayerName === loggedInPlayer;
-  const waiting = !gameOver && !canPlay && !cardAnimation;
+  const paused = Boolean(game.paused) && !gameOver;
+  const waiting = !gameOver && !paused && !canPlay && !cardAnimation;
   const cardsPlayed = players.reduce((total, player) => total + (player.stats?.guesses?.length || 0), 0);
   const totalCards = cardsPlayed + (game.cardsLeft || 0);
   const leader = players[0];
@@ -28,11 +29,13 @@ export function GameScreen({game, players, loggedInPlayer, online, recentlyJoine
           <div className="min-w-0">
             <p className="eyebrow">{game.name}</p>
             <h1 className="truncate font-display text-2xl font-extrabold text-white sm:text-3xl">
-              {gameOver ? "Game over" : isMyTurn ? "Your turn" : `${game.currentPlayerName}'s turn`}
+              {gameOver ? "Game over" : paused ? "Paused" : isMyTurn ? "Your turn" : `${game.currentPlayerName}'s turn`}
             </h1>
             <p className="felt-sub mt-1 text-sm text-emerald-100/70">
               {gameOver
                 ? leader ? `${leader.name} takes the crown.` : "That's the deck."
+                : paused
+                  ? "Play carries on once everyone has rejoined."
                 : waiting
                   ? currentAway ? `${game.currentPlayerName} isn't at the table right now.` : `Waiting for ${game.currentPlayerName}…`
                   : "Is the next card higher or lower?"}
@@ -44,7 +47,14 @@ export function GameScreen({game, players, loggedInPlayer, online, recentlyJoine
             )}
           </div>
           <div className="felt-status flex shrink-0 flex-col items-end gap-2">
-            <ConnectionPill status={connection} />
+            <div className="flex items-center gap-2">
+              {isOwner && !gameOver && !paused && (
+                <button className="table-pill" onClick={onPause} title="Pause the game: everyone rejoins later">
+                  <Pause size={14} /> Pause
+                </button>
+              )}
+              <ConnectionPill status={connection} />
+            </div>
             <div className="flex gap-2">
               <TablePill icon={<Layers size={14} />} label={gameOver ? "No cards" : `${game.cardsLeft} left`} />
               <TablePill icon={<Coins size={14} />} label={`Pot ${game.bet}`} highlight={game.bet > 0} />
@@ -65,8 +75,20 @@ export function GameScreen({game, players, loggedInPlayer, online, recentlyJoine
         </div>
 
         <div ref={cardAreaRef} className="felt-cards" style={fit.width ? {"--fit-card-width": `${fit.width}px`} : undefined}>
-          <ResultBadge status={displayStatus} />
-          {gameOver ? (
+          {!paused && <ResultBadge status={displayStatus} />}
+          {paused ? (
+            <PausedLobby
+              game={game}
+              players={activePlayers}
+              loggedInPlayer={loggedInPlayer}
+              isOnline={isOnline}
+              isOwner={isOwner}
+              onContinue={onContinue}
+              onRemovePlayer={onRemovePlayer}
+              onCopyInvite={onCopyInvite}
+              onImBack={onImBack}
+            />
+          ) : gameOver ? (
             <div className="grid place-items-center gap-4 text-center">
               <div className="grid size-24 place-items-center rounded-full bg-gold/15 text-gold"><Crown size={48} /></div>
               <Button variant="secondary" onClick={onShowScores}><ListOrdered size={16} /> See final scores</Button>
@@ -79,7 +101,7 @@ export function GameScreen({game, players, loggedInPlayer, online, recentlyJoine
           )}
         </div>
 
-        {!gameOver && (
+        {!gameOver && !paused && (
           <div className="felt-controls">
             <div className={cn("bet-row", !canBet && "is-disabled")}>
               <span className="text-sm font-semibold text-emerald-50">
@@ -139,7 +161,7 @@ export function GameScreen({game, players, loggedInPlayer, online, recentlyJoine
                       {gameOver && index === 0 && <Crown size={14} className="text-gold" />}
                     </span>
                     <span className="block text-xs text-emerald-100/60">
-                      {!player.active ? "left the game" : recentlyJoined.includes(player.name) ? <span className="font-semibold text-emerald-300">just joined</span> : isOnline(player.name) ? "here" : "away"}
+                      {!player.active ? "left the game" : paused ? (player.back ? "back" : "not back yet") : recentlyJoined.includes(player.name) ? <span className="font-semibold text-emerald-300">just joined</span> : isOnline(player.name) ? "here" : "away"}
                       {" · "}{stats.numCorrectGuesses || 0} right · {stats.fingersDrank || 0} {game.drinkType}{stats.fingersDrank === 1 ? "" : "s"}
                     </span>
                   </span>
@@ -164,6 +186,67 @@ export function GameScreen({game, players, loggedInPlayer, online, recentlyJoine
         </div>
       </aside>
     </section>
+  );
+}
+
+// While paused: who has come back, and (for the creator) remove or carry on without them
+function PausedLobby({game, players, loggedInPlayer, isOnline, isOwner, onContinue, onRemovePlayer, onCopyInvite, onImBack}) {
+  const missing = players.filter((player) => !player.back);
+  const backCount = players.length - missing.length;
+  const meBack = players.find((player) => player.name === loggedInPlayer)?.back;
+
+  return (
+    <div className="lobby">
+      <div className="flex items-center gap-3">
+        <div className="grid size-11 shrink-0 place-items-center rounded-full bg-gold/15 text-gold"><Pause size={22} /></div>
+        <div className="min-w-0">
+          <p className="font-display text-lg font-bold text-white">
+            {missing.length ? `Waiting for ${missing.length} of ${players.length}` : "Everyone's back"}
+          </p>
+          <p className="text-xs text-emerald-100/70">
+            {isOwner
+              ? "Send anyone missing their link, or carry on without them."
+              : `Each player rejoins by opening the game on their own phone. ${game.owner} can also carry on without anyone missing.`}
+          </p>
+        </div>
+      </div>
+
+      <ul className="grid gap-1.5">
+        {players.map((player) => (
+          <li key={player.name} className={cn("lobby-row", player.back && "is-back")}>
+            <Avatar name={player.name} size="sm" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-semibold text-white">
+                {player.name}{player.name === loggedInPlayer && <span className="ml-1.5 text-xs font-medium text-emerald-100/50">you</span>}
+              </span>
+              <span className="block text-xs text-emerald-100/60">
+                {player.back ? (isOnline(player.name) ? "back at the table" : "back, but away right now") : "not back yet"}
+              </span>
+            </span>
+            {player.back ? (
+              <span className="lobby-check" aria-label="Back"><Check size={14} strokeWidth={3} /></span>
+            ) : isOwner && player.name !== loggedInPlayer ? (
+              <span className="flex gap-1.5">
+                <button className="lobby-btn" onClick={() => onCopyInvite(player.name)} aria-label={`Copy ${player.name}'s link`}><Copy size={14} /><span className="hidden sm:inline">Link</span></button>
+                <button className="lobby-btn is-danger" onClick={() => onRemovePlayer(player.name)} aria-label={`Remove ${player.name}`}><UserMinus size={14} /><span className="hidden sm:inline">Remove</span></button>
+              </span>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+
+      {meBack === false && (
+        <Button className="w-full" onClick={onImBack}>
+          <Check size={16} /> I'm back, ready to play
+        </Button>
+      )}
+
+      {isOwner && missing.length > 0 && backCount > 0 && (
+        <Button className="w-full" onClick={() => onContinue(true)}>
+          <Play size={16} /> Continue without {missing.length === 1 ? missing[0].name : `these ${missing.length}`}
+        </Button>
+      )}
+    </div>
   );
 }
 

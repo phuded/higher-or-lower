@@ -1,4 +1,4 @@
-import {getGames as sGetGames, getGame as sGetGame, createGame as sCreateGame, updateGame as sUpdateGame, updateGamePlayers as sUpdateGamePlayers, deleteGame as sDeleteGame, getInvites as sGetInvites} from "../services/gameService.js";
+import {getGames as sGetGames, getGame as sGetGame, createGame as sCreateGame, updateGame as sUpdateGame, updateGamePlayers as sUpdateGamePlayers, deleteGame as sDeleteGame, getInvites as sGetInvites, setPaused as sSetPaused} from "../services/gameService.js";
 import {seatTokenFrom, ownerTokenFrom} from "../services/access.js";
 
 const DRINK_TYPES = ["finger", "swig", "shot", "sip"];
@@ -112,6 +112,13 @@ export async function deleteGame(req, res) {
     }
 
     return sDeleteGame(id, ownerTokenFrom(req), res);
+};
+
+export async function setPaused(req, res) {
+
+    const body = req.body || {};
+
+    return sSetPaused(req.params.id, body.paused === "true" || body.paused === true, body.withoutMissing === "true" || body.withoutMissing === true, ownerTokenFrom(req), res);
 };
 
 export async function getInvites(req, res) {

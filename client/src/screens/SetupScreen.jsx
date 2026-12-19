@@ -101,7 +101,7 @@ export function SetupScreen(props) {
                   <span className="min-w-0">
                     <span className={cn("block truncate font-semibold text-white", noCards && "line-through")}>{game.name}</span>
                     <span className="block truncate text-sm text-emerald-100/60">
-                      {game.owner} · {noCards ? "finished" : `${game.cardsLeft} cards left`}{active.length ? ` · ${active.join(", ")}` : ""}
+                      {game.owner} · {noCards ? "finished" : `${game.paused ? "paused · " : ""}${game.cardsLeft} cards left`}{active.length ? ` · ${active.join(", ")}` : ""}
                     </span>
                   </span>
                 </button>
