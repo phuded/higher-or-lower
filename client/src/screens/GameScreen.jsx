@@ -2,7 +2,7 @@ import {useLayoutEffect, useRef, useState} from "react";
 import {ArrowDown, ArrowUp, Check, Coins, Copy, Crown, Layers, LayoutGrid, ListOrdered, LogOut, Pause, Play, Share2, UserMinus} from "lucide-react";
 import {Button} from "../components/button";
 import {cn} from "../lib/utils";
-import {activePlayers} from "../lib/game";
+import {activePlayers, tableName} from "../lib/game";
 import {ConnectionPill, PresenceDot, TablePill, InfoTile, ProgressBar, Avatar} from "../components/ui";
 import {ResultBadge, DeckStack, CardLane} from "../components/cards";
 
@@ -27,7 +27,7 @@ export function GameScreen({game, players, loggedInPlayer, online, recentlyJoine
       <div className={cn("felt", displayStatus === true && "is-win", displayStatus === false && "is-lose")}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="eyebrow">{game.name}</p>
+            <p className="eyebrow">{tableName(game)}</p>
             <h1 className="truncate font-display text-2xl font-extrabold text-white sm:text-3xl">
               {gameOver ? "Game over" : paused ? "Paused" : isMyTurn ? "Your turn" : `${game.currentPlayerName}'s turn`}
             </h1>

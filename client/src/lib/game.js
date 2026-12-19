@@ -39,6 +39,21 @@ export function capitalise(text = "") {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+// What to call a table. Tables named only by their start time (the old default) go by
+// their creator instead, so two tables started the same minute can't be mixed up.
+export function tableName(game) {
+  if (!game) return "";
+  return !game.name || /^\d{1,4}[/.-]/.test(game.name) ? `${game.owner}'s table` : game.name;
+}
+
+// Another table where it's this player's turn right now
+export function yourTurnElsewhere(games, me, currentGameId) {
+  if (!me) return null;
+  return games.find((other) => other._id !== currentGameId && other.cardsLeft > 0 && !other.paused
+    && other.currentPlayerName === me
+    && (other.players || []).some((player) => player.name === me && player.active)) || null;
+}
+
 export function gameLabel(game) {
   return `${game.name} [${game.owner}]`;
 }

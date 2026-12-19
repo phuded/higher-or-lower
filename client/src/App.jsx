@@ -4,9 +4,10 @@ import {accessHeaders, gameLink, inviteLink, ownerToken, playerToken, rememberSe
 import {cn} from "./lib/utils";
 import {useLiveGame} from "./live";
 import {api, formBody} from "./lib/api";
-import {WRONG_CARD_PAUSE_MS, initialSetup, gameLabel, guessCount, isNewerGame, sameCard, drinkText, preload, setCookie, getCookie} from "./lib/game";
+import {WRONG_CARD_PAUSE_MS, initialSetup, gameLabel, tableName, yourTurnElsewhere, guessCount, isNewerGame, sameCard, drinkText, preload, setCookie, getCookie} from "./lib/game";
 import {Avatar, Logo, TabButton, Toast} from "./components/ui";
 import {DrinkDialog} from "./components/DrinkDialog";
+import {Button} from "./components/button";
 import {SetupScreen} from "./screens/SetupScreen";
 import {GameScreen} from "./screens/GameScreen";
 import {ScoresScreen} from "./screens/ScoresScreen";
@@ -211,16 +212,16 @@ export function App() {
     }
   }, []);
 
-  // Keep the active games list fresh while the start screen is up
+  // Keep the games list fresh: on the start screen it's the list of tables; during a game
+  // it tells you when it's your turn at another table
   const onStartScreen = !game || showMenu;
   useEffect(() => {
-    if (!onStartScreen) return undefined;
     void loadGames();
     const timer = setInterval(() => {
       if (document.visibilityState === "visible") void loadGames();
     }, 15000);
     return () => clearInterval(timer);
-  }, [onStartScreen, loadGames]);
+  }, [onStartScreen, game?._id, loadGames]);
 
   const loadDrinkers = useCallback(async (next = {}) => {
     const state = {...drinkers, ...next};
@@ -375,7 +376,7 @@ export function App() {
       setSetup((state) => ({...state, playerName: "", signInName: state.signInName || ""}));
       setSetupView("form");
       window.scrollTo({top: 0, behavior: "smooth"});
-      showNotice(`Sign in with your name and PIN to join ${gameToJoin.name}.`, "default", 6000);
+      showNotice(`Sign in with your name and PIN to join ${tableName(gameToJoin)}.`, "default", 6000);
       return;
     }
     setLoading((state) => ({...state, game: true, joining: gameToJoin._id}));
@@ -412,12 +413,12 @@ export function App() {
     setLoading((state) => ({...state, game: true}));
     try {
       if (setup.mode !== "existing") {
-        const name = setup.gameName.trim() || new Date().toLocaleString([], {dateStyle: "short", timeStyle: "short"});
+        const name = setup.gameName.trim() || `${setup.playerName}'s table`;
         const createdGame = await api("/api/games", {
           method: "POST",
           headers: {"X-Player-Token": playerToken(setup.playerName)},
           body: formBody({
-            name: name.replace(/'/g, ""),
+            name,
             owner: setup.playerName,
             players: [setup.playerName, ...setup.extraPlayers],
             drinkType: setup.drinkType,
@@ -663,6 +664,7 @@ export function App() {
     showNotice(`${label} copied.`, "success");
   }
 
+  const turnElsewhere = game ? yourTurnElsewhere(games, loggedInPlayer, game._id) : null;
   const copyBase = `${window.location.origin}/${game?._id}`;
   // One link for everyone: each friend opens it and signs in as themselves
   const shareGameLink = () => copyText(`Join my Higher or Lower game: ${gameLink(window.location.origin, game._id)}\nSign in with your name and a 4-digit PIN.`, "Game link");
@@ -700,6 +702,13 @@ export function App() {
       <main className="app-main mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-28 sm:px-6 sm:pt-6 md:pb-10">
         {activeTab === "game" && (
           game && !showMenu ? (
+            <>
+            {turnElsewhere && (
+              <div className="turn-elsewhere" role="status">
+                <span className="min-w-0 truncate">Your turn at <b>{tableName(turnElsewhere)}</b></span>
+                <Button size="sm" onClick={() => playGame(turnElsewhere)}>Go</Button>
+              </div>
+            )}
             <GameScreen
               game={game}
               players={sortedGamePlayers}
@@ -728,6 +737,7 @@ export function App() {
               onCheat={toggleLucky}
               onShowScores={() => setActiveTab("scores")}
             />
+            </>
           ) : (
             <SetupScreen
               view={setupView}

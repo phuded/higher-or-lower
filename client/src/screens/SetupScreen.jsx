@@ -3,7 +3,7 @@ import {ArrowLeft, Beer, Check, ChevronRight, GlassWater, Loader2, LogIn, Martin
 import {ownerToken} from "../access";
 import {Button} from "../components/button";
 import {cn} from "../lib/utils";
-import {drinkOptions, activePlayers} from "../lib/game";
+import {drinkOptions, activePlayers, tableName} from "../lib/game";
 import {SetupCard, SummaryRow, Sheet, Empty, Field, PlayerName, Avatar} from "../components/ui";
 import {PlayingCard} from "../components/cards";
 
@@ -59,14 +59,14 @@ export function SetupScreen(props) {
                 <button className="flex min-w-0 flex-1 items-center gap-3 text-left" disabled={noCards || loading.game} onClick={() => onPlayGame(game)}>
                   <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-gold/15 text-gold"><Spade size={18} /></span>
                   <span className="min-w-0">
-                    <span className={cn("block truncate font-semibold text-white", noCards && "line-through")}>{game.name}</span>
+                    <span className={cn("block truncate font-semibold text-white", noCards && "line-through")}>{tableName(game)}</span>
                     <span className="block truncate text-sm text-emerald-100/60">
                       {game.owner} · {noCards ? "finished" : `${game.paused ? "paused · " : ""}${game.cardsLeft} cards left`}{active.length ? ` · ${active.join(", ")}` : ""}
                     </span>
                   </span>
                 </button>
                 {canDelete && (
-                  <Button size="icon" variant="ghost" onClick={() => onDeleteGame(game._id)} aria-label={`Delete ${game.name}`}>
+                  <Button size="icon" variant="ghost" onClick={() => onDeleteGame(game._id)} aria-label={`Delete ${tableName(game)}`}>
                     <Trash2 size={16} />
                   </Button>
                 )}
@@ -265,7 +265,10 @@ const DAY = 24 * 60 * 60 * 1000;
 function ActiveGames({games, me, currentGameId, joiningId, busy, onPlay, onSeeAll}) {
   const live = games.filter((game) => game.cardsLeft > 0);
   const isMine = (game) => me && (game.players || []).some((player) => player.name === me);
-  const mine = live.filter((game) => isMine(game) || game._id === currentGameId).slice(0, 5);
+  const myTurn = (game) => me && game.currentPlayerName === me && !game.paused;
+  const mine = live.filter((game) => isMine(game) || game._id === currentGameId)
+    .sort((a, b) => Number(myTurn(b)) - Number(myTurn(a)))
+    .slice(0, 5);
   const recent = live
     .filter((game) => !mine.includes(game) && Date.now() - new Date(game.updatedAt || 0).getTime() < DAY)
     .slice(0, 5);
@@ -280,14 +283,17 @@ function ActiveGames({games, me, currentGameId, joiningId, busy, onPlay, onSeeAl
       <div key={game._id} className={cn("list-row", kind === "mine" && "is-selected")}>
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-gold/15 text-gold"><Spade size={18} /></span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold text-white">{game.name}</span>
+          <span className="flex items-center gap-2">
+            <span className="truncate font-semibold text-white">{tableName(game)}</span>
+            {kind === "mine" && myTurn(game) && !current && <span className="shrink-0 rounded-full bg-gold px-2 py-0.5 text-xs font-bold text-felt-950">Your turn</span>}
+          </span>
           <span className="flex items-center gap-1.5 truncate text-sm text-emerald-100/60">
             {game.paused && <><Pause size={12} className="shrink-0 text-gold" /> paused ·</>}
             <Users size={12} className="shrink-0" /> <span className="truncate">{seated.length ? seated.join(", ") : game.owner}</span>
             <span className="shrink-0">· {game.cardsLeft} left</span>
           </span>
         </span>
-        <Button size="sm" variant={kind === "mine" ? "default" : "secondary"} disabled={busy} onClick={() => onPlay(game)} aria-label={`${label} ${game.name}`}>
+        <Button size="sm" variant={kind === "mine" ? "default" : "secondary"} disabled={busy} onClick={() => onPlay(game)} aria-label={`${label} ${tableName(game)}`}>
           {joiningId === game._id ? <Loader2 className="animate-spin" size={14} /> : <Icon size={14} />} {label}
         </Button>
       </div>
