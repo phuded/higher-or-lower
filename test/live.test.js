@@ -251,4 +251,26 @@ describe("live game", {skip: !mongoUp && "MongoDB is not running on localhost:27
 
         benAgain.terminate();
     });
+
+    test("a guess only counts against the card the player's screen shows", async () => {
+
+        const signUp = await api("/api/session", {method: "POST", body: {name: "cara", pin: "2468"}});
+        const token = signUp.body.token;
+        const body = [["name", "seen"], ["owner", "cara"], ["players[]", "cara"], ["drinkType", "finger"], ["playAsAnyone", "false"], ["removeCards", "true"], ["wholePack", "false"], ["betAnyCard", "true"], ["limitBetsToOne", "false"]];
+        const created = await api("/api/games", {method: "POST", headers: {"X-Player-Token": token}, body});
+        assert.equal(created.status, 200);
+        const game = created.body;
+        const seat = game.access.seats.cara;
+        const card = game.currentCard;
+        const turn = seenCard => api(`/api/games/${game._id}`, {method: "PUT", headers: {"X-Seat-Token": seat}, body: {guess: "false", bet: "0", playerName: "cara", loggedInPlayerName: "cara", cardsLeft: String(game.cardsLeft), seenCard}});
+
+        const stale = await turn(`${card.value === 14 ? 2 : 14}-${card.suit}`);
+        assert.equal(stale.status, 409, "a guess against a card the server isn't showing is refused");
+        assert.equal(stale.body.cardChanged, true);
+
+        const fresh = await turn(`${card.value}-${card.suit}`);
+        assert.equal(fresh.status, 200);
+        assert.equal(fresh.body.cardsLeft, game.cardsLeft - 1);
+    });
+
 });

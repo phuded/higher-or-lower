@@ -1,6 +1,6 @@
 import {Check, X} from "lucide-react";
 import {cn} from "../lib/utils";
-import {rankName} from "../lib/game";
+import {rankName, sameCard} from "../lib/game";
 
 export function ResultBadge({status}) {
   if (status !== true && status !== false) return null;
@@ -36,8 +36,11 @@ export function CardLane({game, cardLane, cardAnimation}) {
     );
   }
 
-  const current = cardLane.current || game.currentCard;
-  const cards = cardLane.left ? [cardLane.left, current] : [current].filter(Boolean);
+  // The card to guess against is always the game's own current card. The lane only adds the
+  // last card beside it, and only while it agrees with the game (never a stale card).
+  const current = game.currentCard || cardLane.current;
+  const left = cardLane.left && cardLane.current && current && sameCard(cardLane.current, current) ? cardLane.left : null;
+  const cards = left ? [left, current] : [current].filter(Boolean);
 
   return (
     <div className={cn("card-window", cards.length > 1 ? "card-window-pair" : "card-window-single")}>

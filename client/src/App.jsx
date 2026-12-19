@@ -500,6 +500,7 @@ export function App() {
     const previousPlayer = game.currentPlayerName;
     const previousCard = game.currentCard;
     const previousLeftCard = cardLane.current && sameCard(cardLane.current, previousCard) ? cardLane.left : null;
+    const shownCard = game.currentCard;
     let nextGame;
     turnInFlightRef.current = true;
     heldUpdateRef.current = null;
@@ -512,13 +513,18 @@ export function App() {
           guess,
           playerName: game.currentPlayerName,
           loggedInPlayerName: loggedInPlayer,
-          cardsLeft: game.cardsLeft
+          cardsLeft: game.cardsLeft,
+          // The card this screen is showing: the server only scores a guess against that card
+          seenCard: shownCard ? `${shownCard.value}-${shownCard.suit}` : ""
         })
       });
     } catch (error) {
       // Usually someone else moved first or the connection blipped: catch up and try again
       turnInFlightRef.current = false;
-      showNotice(error.status === 409 ? "Someone else just played. Catching up…" : "That move didn't go through. Catching up…", "error");
+      showNotice(
+        error.data?.cardChanged ? "Your screen was showing an old card, so that guess didn't count. Here's the real one: guess again."
+          : error.status === 409 ? "Someone else just played. Catching up…" : "That move didn't go through. Catching up…",
+        "error", error.data?.cardChanged ? 6000 : undefined);
       void resync();
       return;
     }

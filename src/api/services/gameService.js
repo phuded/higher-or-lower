@@ -93,7 +93,7 @@ export async function createGame(gameBody, res) {
 
 };
 
-export async function updateGame(id, playerName, loggedInPlayerName, guess, bet, seatToken, expectedCardsLeft, res) {
+export async function updateGame(id, playerName, loggedInPlayerName, guess, bet, seatToken, expectedCardsLeft, res, seenCard = null) {
 
     let game;
 
@@ -138,6 +138,12 @@ export async function updateGame(id, playerName, loggedInPlayerName, guess, bet,
     if(Number.isInteger(expectedCardsLeft) && expectedCardsLeft !== game.cardsLeft){
 
         return res.status(409).send({error: "Someone else played first"});
+    }
+
+    // The player's screen showed a different card: don't score a guess they didn't make
+    if(seenCard && game.currentCard && seenCard !== `${game.currentCard.value}-${game.currentCard.suit}`){
+
+        return res.status(409).send({error: "The card on your screen was out of date", cardChanged: true});
     }
 
     if(game.limitBetsToOne && bet > 1){

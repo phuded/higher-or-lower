@@ -7,8 +7,10 @@ export function api(url, options = {}) {
     }
   }).then(async (response) => {
     if (!response.ok) {
-      const error = new Error(await response.text());
+      const text = await response.text();
+      const error = new Error(text);
       error.status = response.status;
+      try { error.data = JSON.parse(text); } catch { error.data = null; }
       throw error;
     }
     if (response.status === 204) return null;

@@ -1176,9 +1176,28 @@ button.table-pill:hover {
   will-change: transform, opacity;
 }
 
+/* The card before: smaller, darker and labelled, so nobody guesses against it */
 .card-face.is-previous {
-  filter: brightness(0.7) saturate(0.8);
-  transform: scale(0.92) rotate(-3deg);
+  filter: brightness(0.6) saturate(0.7);
+  transform: scale(0.86) rotate(-3deg);
+}
+
+.card-face.is-previous::after {
+  position: absolute;
+  bottom: -0.55rem;
+  left: 50%;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.75);
+  padding: 0.15rem 0.5rem;
+  content: "Last card";
+  font-family: var(--font-sans);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: #ecfdf5;
+  transform: translateX(-50%);
 }
 
 .card-track-slide {

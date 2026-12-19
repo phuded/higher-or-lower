@@ -86,7 +86,11 @@ export async function updateGame(req, res) {
     // Optional: the cards left when the player made their call, so a stale move is refused
     const expectedCardsLeft = turnBody.cardsLeft == null ? null : parseInt(turnBody.cardsLeft);
 
-    return sUpdateGame(id, turnBody.playerName, turnBody.loggedInPlayerName, (turnBody.guess == "true"), bet, seatTokenFrom(req), expectedCardsLeft, res);
+    // Optional: the card the player was looking at ("<value>-<suit>"), so a guess only ever
+    // counts against the card on their screen
+    const seenCard = typeof turnBody.seenCard === "string" ? turnBody.seenCard : null;
+
+    return sUpdateGame(id, turnBody.playerName, turnBody.loggedInPlayerName, (turnBody.guess == "true"), bet, seatTokenFrom(req), expectedCardsLeft, res, seenCard);
 };
 
 export async function updateGamePlayers(req, res) {
