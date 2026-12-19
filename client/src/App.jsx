@@ -203,12 +203,23 @@ export function App() {
   const loadGames = useCallback(async () => {
     setLoading((state) => ({...state, games: true}));
     try {
-      const data = await api("/api/games?order-by=_id&dir=asc");
+      const data = await api("/api/games?order-by=updatedAt&dir=desc");
       setGames(data.games || []);
     } finally {
       setLoading((state) => ({...state, games: false}));
     }
   }, []);
+
+  // Keep the active games list fresh while the start screen is up
+  const onStartScreen = !game || showMenu;
+  useEffect(() => {
+    if (!onStartScreen) return undefined;
+    void loadGames();
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void loadGames();
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [onStartScreen, loadGames]);
 
   const loadDrinkers = useCallback(async (next = {}) => {
     const state = {...drinkers, ...next};
@@ -348,6 +359,33 @@ export function App() {
       selectedGameName: "",
       gameName: ""
     }));
+  }
+
+  // One tap from the games list: rejoin your seat, or take a new one. Not signed in on
+  // this phone yet? Sign in first and it carries straight on into the game.
+  async function playGame(gameToJoin) {
+    if (game && game._id === gameToJoin._id) {
+      setShowMenu(false);
+      return;
+    }
+    const me = signedInPlayer();
+    if (!me || !playerToken(me.name)) {
+      pendingRejoinRef.current = {gameId: gameToJoin._id, playerName: null};
+      setSetup((state) => ({...state, playerName: "", signInName: state.signInName || ""}));
+      setSetupView("form");
+      window.scrollTo({top: 0, behavior: "smooth"});
+      showNotice(`Sign in with your name and PIN to join ${gameToJoin.name}.`, "default", 6000);
+      return;
+    }
+    setLoading((state) => ({...state, game: true, joining: gameToJoin._id}));
+    try {
+      await joinGame(gameToJoin._id, me.name);
+    } catch {
+      showNotice("Couldn't join that game.", "error");
+      void loadGames();
+    } finally {
+      setLoading((state) => ({...state, game: false, joining: null}));
+    }
   }
 
   function chooseExistingGame(gameToJoin) {
@@ -698,6 +736,8 @@ export function App() {
               onOpenGamePlayerList={openGamePlayerList}
               onChooseNewGame={chooseNewGame}
               onChooseExistingGame={chooseExistingGame}
+              onPlayGame={playGame}
+              currentGameId={game?._id}
               onDeleteGame={deleteGame}
               onSetupChange={setSetup}
               onStart={startGame}

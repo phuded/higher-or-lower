@@ -1,5 +1,5 @@
 import {useRef, useState} from "react";
-import {ArrowLeft, Beer, Check, ChevronRight, GlassWater, Loader2, LogIn, Martini, Play, Plus, Spade, Trash2, Wine} from "lucide-react";
+import {ArrowLeft, Beer, Check, ChevronRight, GlassWater, Loader2, LogIn, Martini, Pause, Play, Plus, RotateCcw, Spade, Trash2, Users, Wine} from "lucide-react";
 import {ownerToken} from "../access";
 import {Button} from "../components/button";
 import {cn} from "../lib/utils";
@@ -38,6 +38,8 @@ export function SetupScreen(props) {
     onOpenGamePlayerList,
     onChooseNewGame,
     onChooseExistingGame,
+    onPlayGame,
+    currentGameId,
     onDeleteGame,
     onSetupChange,
     onStart,
@@ -46,7 +48,7 @@ export function SetupScreen(props) {
 
   if (view === "games") {
     return (
-      <Sheet title="Join a game" subtitle="Pick a table that still has cards." onBack={() => onView("form")} loading={loading.games}>
+      <Sheet title="All games" subtitle="Tap a table to join it, or to get back in." onBack={() => onView("form")} loading={loading.games}>
         <div className="grid gap-2">
           {games.map((game) => {
             const noCards = game.cardsLeft === 0;
@@ -54,7 +56,7 @@ export function SetupScreen(props) {
             const active = activePlayers(game);
             return (
               <div key={game._id} className={cn("list-row", noCards && "opacity-50")}>
-                <button className="flex min-w-0 flex-1 items-center gap-3 text-left" disabled={noCards} onClick={() => onChooseExistingGame(game)}>
+                <button className="flex min-w-0 flex-1 items-center gap-3 text-left" disabled={noCards || loading.game} onClick={() => onPlayGame(game)}>
                   <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-gold/15 text-gold"><Spade size={18} /></span>
                   <span className="min-w-0">
                     <span className={cn("block truncate font-semibold text-white", noCards && "line-through")}>{game.name}</span>
@@ -115,6 +117,16 @@ export function SetupScreen(props) {
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
       <section className="grid gap-4">
         <Hero />
+
+        <ActiveGames
+          games={games}
+          me={setup.playerName}
+          currentGameId={currentGameId}
+          joiningId={loading.joining}
+          busy={loading.game}
+          onPlay={onPlayGame}
+          onSeeAll={onOpenGameList}
+        />
 
         <SetupCard step={1} title="Who's playing?" done={Boolean(setup.playerName)}>
           {setup.playerName ? (
@@ -243,6 +255,61 @@ export function SetupScreen(props) {
         )}
       </aside>
     </div>
+  );
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+
+// Your tables first (Rejoin), then other tables played in the last day (Join). Older
+// tables you're not in stay out of the way under "All games".
+function ActiveGames({games, me, currentGameId, joiningId, busy, onPlay, onSeeAll}) {
+  const live = games.filter((game) => game.cardsLeft > 0);
+  const isMine = (game) => me && (game.players || []).some((player) => player.name === me);
+  const mine = live.filter((game) => isMine(game) || game._id === currentGameId).slice(0, 5);
+  const recent = live
+    .filter((game) => !mine.includes(game) && Date.now() - new Date(game.updatedAt || 0).getTime() < DAY)
+    .slice(0, 5);
+  if (!mine.length && !recent.length) return null;
+
+  const row = (game, kind) => {
+    const current = game._id === currentGameId;
+    const label = current ? "Back" : kind === "mine" ? "Rejoin" : "Join";
+    const Icon = current ? ArrowLeft : kind === "mine" ? RotateCcw : LogIn;
+    const seated = activePlayers(game);
+    return (
+      <div key={game._id} className={cn("list-row", kind === "mine" && "is-selected")}>
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-gold/15 text-gold"><Spade size={18} /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-semibold text-white">{game.name}</span>
+          <span className="flex items-center gap-1.5 truncate text-sm text-emerald-100/60">
+            {game.paused && <><Pause size={12} className="shrink-0 text-gold" /> paused ·</>}
+            <Users size={12} className="shrink-0" /> <span className="truncate">{seated.length ? seated.join(", ") : game.owner}</span>
+            <span className="shrink-0">· {game.cardsLeft} left</span>
+          </span>
+        </span>
+        <Button size="sm" variant={kind === "mine" ? "default" : "secondary"} disabled={busy} onClick={() => onPlay(game)} aria-label={`${label} ${game.name}`}>
+          {joiningId === game._id ? <Loader2 className="animate-spin" size={14} /> : <Icon size={14} />} {label}
+        </Button>
+      </div>
+    );
+  };
+
+  return (
+    <section className="glass grid gap-4 p-4 sm:p-5">
+      {mine.length > 0 && (
+        <div className="grid gap-2">
+          <p className="eyebrow">Your games</p>
+          {mine.map((game) => row(game, "mine"))}
+        </div>
+      )}
+      {recent.length > 0 && (
+        <div className="grid gap-2">
+          <p className="eyebrow">Tables on now</p>
+          {recent.map((game) => row(game, "other"))}
+        </div>
+      )}
+      <button className="justify-self-start text-sm font-semibold text-gold" onClick={onSeeAll}>All games</button>
+    </section>
   );
 }
 

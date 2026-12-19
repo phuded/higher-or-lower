@@ -82,7 +82,8 @@ export async function upgradeOldGames(Game) {
             player.seatToken = newToken();
             player.claimed = false;
         });
-        await game.save();
+        // Not a move in the game: leave "last played" alone
+        await game.save({timestamps: false});
     }
 
     if (old.length) {
