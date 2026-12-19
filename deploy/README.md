@@ -41,3 +41,14 @@ aws lightsail release-static-ip --static-ip-name higherorlower-ip --region eu-we
 ```
 
 This also deletes all players and games.
+
+## Automatic deploys
+
+Every push to `redesign/card-table-ui` runs the tests in GitHub Actions and, if they pass,
+deploys that commit (`.github/workflows/test-and-deploy.yml`). The Action signs in with its
+own deploy key, which the server's `~ubuntu/.ssh/authorized_keys` locks to
+`deploy/ci-deploy.sh`: it can deploy a commit from the branch and nothing else.
+
+To stop automatic deploys, delete the `DEPLOY_HOST` secret in the repository settings (the
+Action then skips deploying), or remove the `higher-or-lower-ci-deploy` line from the
+server's `authorized_keys` to revoke the key entirely.

@@ -1,7 +1,8 @@
 # Tests every push and pull request. Pushes to the deployed branch then go live on the
 # Lightsail server, but only once the repository has these secrets:
 #   DEPLOY_HOST     the server's address, e.g. 99.81.12.165
-#   DEPLOY_SSH_KEY  a private key whose public half is in the server's ~ubuntu/.ssh/authorized_keys
+#   DEPLOY_SSH_KEY  a private key whose public half is in the server's ~ubuntu/.ssh/authorized_keys,
+#                   locked there to deploy/ci-deploy.sh
 #   DEPLOY_KNOWN_HOSTS  the server's host key line (ssh-keyscan <host>)
 name: Test and deploy
 
@@ -59,13 +60,8 @@ jobs:
           install -m 700 -d ~/.ssh
           printf '%s\n' "$KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          ssh -i ~/.ssh/deploy_key ubuntu@"$HOST" "set -e
-            cd /opt/higher-or-lower
-            git fetch -q origin redesign/card-table-ui
-            git merge -q --ff-only $SHA
-            cd deploy
-            sudo docker compose up -d --build --wait --wait-timeout 180
-            sudo docker image prune -f >/dev/null"
+          # The key is locked to deploy/ci-deploy.sh on the server; this just names the commit
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes ubuntu@"$HOST" "$SHA"
 
       - name: Check the site is up
         if: steps.ready.outputs.ok == 'true'
