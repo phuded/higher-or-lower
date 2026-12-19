@@ -39,7 +39,7 @@ let gameSchema = new mongoose.Schema({
     fingersToDrink: {type: Number, default: 0},
     drinkType: String,
     cardsLeft: Number
-});
+}, {timestamps: true});
 
 gameSchema.methods.toJSON = function() {
     const obj = this.toObject();

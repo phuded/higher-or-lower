@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useMemo, useRef, useState} from "react";
+import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {createRoot} from "react-dom/client";
 import {
   ArrowDown,
@@ -37,6 +37,7 @@ import "@fontsource-variable/outfit";
 import "./styles.css";
 import {Button} from "./components/button";
 import {cn} from "./lib/utils";
+import {useLiveGame} from "./live";
 
 const drinkOptions = [
   {id: "drink_beer_draught", label: "Draft Beer", value: "finger"},
@@ -53,6 +54,9 @@ const defaultOptions = {
   limitBetsToOne: false,
   wholePack: false
 };
+
+// How long a wrong card stays in view, after it has landed, before the drink pop-up
+const WRONG_CARD_PAUSE_MS = 1500;
 
 const initialSetup = {
   playerName: "",
@@ -83,8 +87,16 @@ function App() {
   const [loading, setLoading] = useState({players: false, games: false, drinkers: false, game: false});
   const [notice, setNotice] = useState(null);
   const [drinkDialog, setDrinkDialog] = useState(null);
-  const socketRef = useRef(null);
+  const [online, setOnline] = useState([]);
+  const [recentlyJoined, setRecentlyJoined] = useState([]);
   const animationTimersRef = useRef([]);
+  const gameRef = useRef(null);
+  const meRef = useRef("");
+  const latestUpdateRef = useRef(null);
+  const onlineRef = useRef(null);
+  const noticeIdRef = useRef(0);
+  const turnInFlightRef = useRef(false);
+  const heldUpdateRef = useRef(null);
 
   const currentCard = game?.currentCard;
   const currentPlayer = game?.currentPlayerName;
@@ -98,10 +110,120 @@ function App() {
     return [...(game?.players || [])].sort((a, b) => (a.rank || 999) - (b.rank || 999));
   }, [game]);
 
-  const showNotice = useCallback((message, tone = "default") => {
-    setNotice({message, tone});
-    window.setTimeout(() => setNotice(null), 2600);
+  const showNotice = useCallback((message, tone = "default", duration = 2600) => {
+    const id = ++noticeIdRef.current;
+    setNotice({id, message, tone});
+    window.setTimeout(() => setNotice((current) => (current?.id === id ? null : current)), duration);
   }, []);
+
+  useEffect(() => {
+    gameRef.current = game;
+  }, [game]);
+
+  // Apply a game state pushed by the server or fetched on reconnect. Older states are ignored,
+  // so a late or repeated message can never roll the table back.
+  const applyRemoteGame = useCallback((next) => {
+    // While our own move is in flight, hold updates so the next card isn't revealed before it flips
+    if (turnInFlightRef.current) {
+      if (isNewerGame(next, heldUpdateRef.current?.updatedAt)) heldUpdateRef.current = next;
+      return;
+    }
+    if (!isNewerGame(next, latestUpdateRef.current)) return;
+    latestUpdateRef.current = next.updatedAt || latestUpdateRef.current;
+    const previous = gameRef.current;
+    const me = meRef.current;
+
+    setGame(next);
+    gameRef.current = next;
+    setCurrentBet(0);
+    setCardLane((lane) => {
+      if (!next.currentCard) return {left: null, current: null};
+      if (!lane.current || sameCard(lane.current, next.currentCard)) {
+        return {...lane, current: next.currentCard};
+      }
+      return {left: lane.current, current: next.currentCard};
+    });
+
+    const turnTaken = previous && guessCount(next) > guessCount(previous);
+    if (turnTaken && next.status === false && next.fingersToDrink > 0) {
+      showNotice(`${previous.currentPlayerName} drinks ${drinkText(next.fingersToDrink, next.drinkType)}.`, "default", 3500);
+    } else if (turnTaken && next.cardsLeft > 0 && next.currentPlayerName === me && previous.currentPlayerName !== me) {
+      showNotice("Your turn!", "turn", 3000);
+      navigator.vibrate?.(120);
+    }
+  }, [showNotice]);
+
+  const markJoined = useCallback((names) => {
+    if (!names.length) return;
+    setRecentlyJoined((list) => [...new Set([...list, ...names])]);
+    window.setTimeout(() => setRecentlyJoined((list) => list.filter((name) => !names.includes(name))), 6000);
+  }, []);
+
+  const exitGame = useCallback(() => {
+    live.disconnect();
+    setGame(null);
+    gameRef.current = null;
+    latestUpdateRef.current = null;
+    onlineRef.current = null;
+    setOnline([]);
+    setCardLane({left: null, current: null});
+    setShowMenu(false);
+    setCurrentBet(0);
+    setSetup((state) => ({...state, mode: "new", selectedGameId: "", selectedGameName: ""}));
+    history.replaceState({}, "", "/");
+  // live is stable enough: connect/disconnect are memoised callbacks
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleLiveMessage = useCallback((data) => {
+    const me = meRef.current;
+    if (data.deleted) {
+      exitGame();
+      showNotice("This game was deleted.", "error", 4000);
+      return;
+    }
+    if (data.presence) {
+      const before = onlineRef.current;
+      onlineRef.current = data.presence;
+      setOnline(data.presence);
+      // The first list after connecting is just who's already here: only announce arrivals after that
+      if (before) {
+        const arrived = data.presence.filter((name) => name !== me && !before.includes(name));
+        if (arrived.length) {
+          showNotice(`${arrived.join(", ")} ${arrived.length === 1 ? "is" : "are"} at the table.`, "join");
+          markJoined(arrived);
+        }
+      }
+    }
+    if (data.playerUpdates) {
+      const added = (data.playerUpdates.added || []).filter((name) => name !== me);
+      const removed = (data.playerUpdates.removed || []).filter((name) => name !== me);
+      if (added.length) {
+        showNotice(`${added.join(", ")} joined the game.`, "join", 3500);
+        markJoined(added);
+      }
+      removed.forEach((name) => showNotice(`${name} left the game.`));
+    }
+    if (data.game) {
+      applyRemoteGame(data.game);
+    }
+  }, [applyRemoteGame, exitGame, markJoined, showNotice]);
+
+  // After a dropped connection, fetch the game so turns missed while offline show up
+  const resync = useCallback(async () => {
+    const current = gameRef.current;
+    if (!current) return;
+    try {
+      applyRemoteGame(await api(`/api/games/${current._id}`));
+    } catch (error) {
+      if (error.status === 404) {
+        exitGame();
+        showNotice("This game has ended.", "error", 4000);
+      }
+    }
+  }, [applyRemoteGame, exitGame, showNotice]);
+
+  const live = useLiveGame({onMessage: handleLiveMessage, onReconnected: resync});
 
   const loadPlayers = useCallback(async () => {
     setLoading((state) => ({...state, players: true}));
@@ -161,7 +283,6 @@ function App() {
 
   useEffect(() => {
     return () => {
-      socketRef.current?.close();
       animationTimersRef.current.forEach(window.clearTimeout);
     };
   }, []);
@@ -299,57 +420,20 @@ function App() {
   }
 
   function enterGame(nextGame, playerName) {
+    meRef.current = playerName;
+    gameRef.current = nextGame;
+    latestUpdateRef.current = nextGame.updatedAt || null;
+    onlineRef.current = null;
+    setOnline([]);
     setGame(nextGame);
     setCardLane({left: null, current: nextGame.currentCard || null});
     setShowMenu(false);
     setLoggedInPlayer(playerName);
     setCurrentBet(0);
     setSelectedStatsPlayer(null);
-    connectSocket(nextGame._id, playerName);
+    live.connect(nextGame._id, playerName);
     history.replaceState({}, "", `/${nextGame._id}/${playerName}/`);
     setActiveTab("game");
-  }
-
-  function connectSocket(gameId, playerName) {
-    socketRef.current?.close();
-    const protocol = window.location.protocol === "https:" ? "wss" : "ws";
-    const socket = new WebSocket(`${protocol}://${window.location.host}/ws/${gameId}/${playerName}`);
-    socketRef.current = socket;
-
-    const ping = () => {
-      if (socket.readyState === WebSocket.OPEN) {
-        socket.send("ping");
-        window.setTimeout(ping, 2000);
-      }
-    };
-
-    socket.addEventListener("open", ping);
-    socket.addEventListener("message", (message) => {
-      const data = JSON.parse(message.data);
-      if (data.playerUpdates) {
-        data.playerUpdates.added?.forEach((name) => name !== playerName && showNotice(`${name} joined the game.`, "success"));
-        data.playerUpdates.removed?.forEach((name) => name !== playerName && showNotice(`${name} left the game.`));
-      }
-      if (data.game) {
-        setGame(data.game);
-        setCurrentBet(0);
-        setCardLane((lane) => {
-          if (!data.game.currentCard) return {left: null, current: null};
-          if (!lane.current || sameCard(lane.current, data.game.currentCard)) {
-            return {...lane, current: data.game.currentCard};
-          }
-          return {left: lane.current, current: data.game.currentCard};
-        });
-        if (data.game.status === false && data.game.fingersToDrink > 0) {
-          showNotice(`${data.game.currentPlayerName} drinks ${drinkText(data.game.fingersToDrink, data.game.drinkType)}.`);
-        }
-      }
-    });
-    socket.addEventListener("close", (event) => {
-      if (!event.wasClean) {
-        window.location.reload();
-      }
-    });
   }
 
   async function playTurn(guess) {
@@ -357,15 +441,28 @@ function App() {
     const previousPlayer = game.currentPlayerName;
     const previousCard = game.currentCard;
     const previousLeftCard = cardLane.current && sameCard(cardLane.current, previousCard) ? cardLane.left : null;
-    const nextGame = await api(`/api/games/${game._id}`, {
-      method: "PUT",
-      body: formBody({
-        bet: currentBet,
-        guess,
-        playerName: game.currentPlayerName,
-        loggedInPlayerName: loggedInPlayer
-      })
-    });
+    let nextGame;
+    turnInFlightRef.current = true;
+    heldUpdateRef.current = null;
+    try {
+      nextGame = await api(`/api/games/${game._id}`, {
+        method: "PUT",
+        body: formBody({
+          bet: currentBet,
+          guess,
+          playerName: game.currentPlayerName,
+          loggedInPlayerName: loggedInPlayer
+        })
+      });
+    } catch {
+      // Usually someone else moved first or the connection blipped: catch up and try again
+      turnInFlightRef.current = false;
+      showNotice("That move didn't go through. Catching up…", "error");
+      void resync();
+      return;
+    }
+    // Our own move: ignore the copy of it the server also pushes to this device
+    latestUpdateRef.current = nextGame.updatedAt || latestUpdateRef.current;
 
     setCardAnimation({left: previousLeftCard, from: previousCard, to: nextGame.currentCard, status: nextGame.status, revealing: false});
     setCurrentBet(0);
@@ -375,11 +472,21 @@ function App() {
     }, 1800);
 
     queueAnimationTimer(() => {
-      setGame(nextGame);
-      setCardLane({left: previousCard, current: nextGame.currentCard});
+      // Someone may already have played the next turn while the card was flipping
+      if (!isNewerGame(gameRef.current, nextGame.updatedAt)) {
+        setGame(nextGame);
+        gameRef.current = nextGame;
+        setCardLane({left: previousCard, current: nextGame.currentCard});
+      }
       setCardAnimation(null);
+      turnInFlightRef.current = false;
+      // Apply anything that arrived during the flip and is newer than our move
+      const held = heldUpdateRef.current;
+      heldUpdateRef.current = null;
+      if (held) applyRemoteGame(held);
 
       if (nextGame.status === false) {
+        // Leave the wrong card on screen before the drink pop-up covers it
         queueAnimationTimer(() => {
           setDrinkDialog({
             playerName: previousPlayer,
@@ -387,7 +494,7 @@ function App() {
             type: nextGame.drinkType,
             image: `/images/drink${Math.floor(Math.random() * 6) + 1}.jpg`
           });
-        }, 1000);
+        }, WRONG_CARD_PAUSE_MS);
       }
     }, 1800);
   }
@@ -406,13 +513,7 @@ function App() {
       method: "PUT",
       body: formBody({playersToRemove: [loggedInPlayer]})
     });
-    socketRef.current?.close();
-    setGame(null);
-    setCardLane({left: null, current: null});
-    setShowMenu(false);
-    setCurrentBet(0);
-    setSetup((state) => ({...state, mode: "new", selectedGameId: "", selectedGameName: ""}));
-    history.replaceState({}, "", "/");
+    exitGame();
   }
 
   async function deleteGame(gameId) {
@@ -440,15 +541,15 @@ function App() {
   return (
     <div className="app-shell">
       <header className="app-header">
-        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+        <div className="app-header-inner mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <button className="flex items-center gap-3 text-left" onClick={() => setActiveTab("game")}>
             <Logo />
             <span className="leading-tight">
               <span className="block font-display text-lg font-bold tracking-tight text-white sm:text-xl">Higher <span className="text-gold">or</span> Lower</span>
-              <span className="hidden text-xs font-medium text-emerald-100/60 sm:block">The card game that bites back</span>
+              <span className="app-subtitle hidden text-xs font-medium text-emerald-100/60 sm:block">The card game for serious drinkers - by Matt Carter</span>
             </span>
           </button>
-          <nav className="hidden rounded-full border border-white/10 bg-black/20 p-1 md:flex">
+          <nav className="app-tabs hidden rounded-full border border-white/10 bg-black/20 p-1 md:flex">
             {tabs.map((tab) => (
               <TabButton key={tab.id} active={activeTab === tab.id} onClick={() => setActiveTab(tab.id)} icon={tab.icon}>{tab.label}</TabButton>
             ))}
@@ -462,13 +563,17 @@ function App() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-28 sm:px-6 sm:pt-6 md:pb-10">
+      <main className="app-main mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-28 sm:px-6 sm:pt-6 md:pb-10">
         {activeTab === "game" && (
           game && !showMenu ? (
             <GameScreen
               game={game}
               players={sortedGamePlayers}
               loggedInPlayer={loggedInPlayer}
+              online={online}
+              recentlyJoined={recentlyJoined}
+              connection={live.status}
+              onCopyInvite={(name) => copyText(`${copyBase}/${name}`, `${name}'s invite link`)}
               currentBet={currentBet}
               maxBet={maxBet}
               canPlay={canPlay}
@@ -528,7 +633,7 @@ function App() {
         )}
       </main>
 
-      <nav className="bottom-nav md:hidden">
+      <nav className="bottom-nav">
         {tabs.map((tab) => (
           <button key={tab.id} className={cn("bottom-nav-item", activeTab === tab.id && "is-active")} onClick={() => setActiveTab(tab.id)}>
             {tab.icon}
@@ -878,7 +983,7 @@ function SummaryRow({label, value, muted}) {
 /* Game                                                                */
 /* ------------------------------------------------------------------ */
 
-function GameScreen({game, players, loggedInPlayer, currentBet, maxBet, canPlay, canBet, cardAnimation, cardLane, onBet, onPlay, onBack, onLeave, onShowScores}) {
+function GameScreen({game, players, loggedInPlayer, online, recentlyJoined, connection, onCopyInvite, currentBet, maxBet, canPlay, canBet, cardAnimation, cardLane, onBet, onPlay, onBack, onLeave, onShowScores}) {
   const displayStatus = cardAnimation ? (cardAnimation.revealing ? cardAnimation.status : undefined) : game.status;
   const gameOver = game.cardsLeft === 0;
   const isMyTurn = game.currentPlayerName === loggedInPlayer;
@@ -886,6 +991,12 @@ function GameScreen({game, players, loggedInPlayer, currentBet, maxBet, canPlay,
   const cardsPlayed = players.reduce((total, player) => total + (player.stats?.guesses?.length || 0), 0);
   const totalCards = cardsPlayed + (game.cardsLeft || 0);
   const leader = players[0];
+  const isOnline = (name) => name === loggedInPlayer || online.includes(name);
+  const currentAway = !gameOver && !isMyTurn && connection === "live" && !isOnline(game.currentPlayerName);
+  const activePlayers = players.filter((player) => player.active);
+  const onlineCount = activePlayers.filter((player) => isOnline(player.name)).length;
+  const cardAreaRef = useRef(null);
+  const fit = useFitCards(cardAreaRef);
 
   return (
     <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-6">
@@ -896,19 +1007,41 @@ function GameScreen({game, players, loggedInPlayer, currentBet, maxBet, canPlay,
             <h1 className="truncate font-display text-2xl font-extrabold text-white sm:text-3xl">
               {gameOver ? "Game over" : isMyTurn ? "Your turn" : `${game.currentPlayerName}'s turn`}
             </h1>
-            <p className="mt-1 text-sm text-emerald-100/70">
+            <p className="felt-sub mt-1 text-sm text-emerald-100/70">
               {gameOver
                 ? leader ? `${leader.name} takes the crown.` : "That's the deck."
-                : waiting ? `Waiting for ${game.currentPlayerName}…` : "Is the next card higher or lower?"}
+                : waiting
+                  ? currentAway ? `${game.currentPlayerName} isn't at the table right now.` : `Waiting for ${game.currentPlayerName}…`
+                  : "Is the next card higher or lower?"}
             </p>
+            {waiting && currentAway && (
+              <button className="felt-sub mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-gold hover:underline" onClick={() => onCopyInvite(game.currentPlayerName)}>
+                <Share2 size={14} /> Copy {game.currentPlayerName}'s link to send them
+              </button>
+            )}
           </div>
-          <div className="flex shrink-0 gap-2">
-            <TablePill icon={<Layers size={14} />} label={gameOver ? "No cards" : `${game.cardsLeft} left`} />
-            <TablePill icon={<Coins size={14} />} label={`Pot ${game.bet}`} highlight={game.bet > 0} />
+          <div className="felt-status flex shrink-0 flex-col items-end gap-2">
+            <ConnectionPill status={connection} />
+            <div className="flex gap-2">
+              <TablePill icon={<Layers size={14} />} label={gameOver ? "No cards" : `${game.cardsLeft} left`} />
+              <TablePill icon={<Coins size={14} />} label={`Pot ${game.bet}`} highlight={game.bet > 0} />
+            </div>
           </div>
         </div>
 
-        <div className="relative grid flex-1 place-items-center py-6 sm:py-10">
+        <div className="felt-strip mt-4 flex items-center gap-2 lg:hidden">
+          <div className="flex -space-x-2">
+            {activePlayers.map((player) => (
+              <span key={player.name} className={cn("relative rounded-full", recentlyJoined.includes(player.name) && "join-pop")}>
+                <Avatar name={player.name} size="sm" ring />
+                <PresenceDot online={isOnline(player.name)} turn={!gameOver && player.name === game.currentPlayerName} />
+              </span>
+            ))}
+          </div>
+          <span className="text-xs text-emerald-100/70">{onlineCount} of {activePlayers.length} here</span>
+        </div>
+
+        <div ref={cardAreaRef} className="felt-cards" style={fit.width ? {"--fit-card-width": `${fit.width}px`} : undefined}>
           <ResultBadge status={displayStatus} />
           {gameOver ? (
             <div className="grid place-items-center gap-4 text-center">
@@ -916,15 +1049,15 @@ function GameScreen({game, players, loggedInPlayer, currentBet, maxBet, canPlay,
               <Button variant="secondary" onClick={onShowScores}><ListOrdered size={16} /> See final scores</Button>
             </div>
           ) : (
-            <div className="flex items-center gap-4 sm:gap-8">
-              <DeckStack count={game.cardsLeft} />
+            <div className="flex items-center gap-[calc(var(--fit-card-width,8rem)*0.18)]">
+              {fit.showDeck && <DeckStack count={game.cardsLeft} />}
               <CardLane game={game} cardLane={cardLane} cardAnimation={cardAnimation} />
             </div>
           )}
         </div>
 
         {!gameOver && (
-          <div className="grid gap-4">
+          <div className="felt-controls">
             <div className={cn("bet-row", !canBet && "is-disabled")}>
               <span className="text-sm font-semibold text-emerald-50">
                 {canBet ? <>Raise the stakes <span className="text-emerald-100/60">· +{currentBet}</span></> : "Bets open on 6 to 10"}
@@ -963,16 +1096,19 @@ function GameScreen({game, players, loggedInPlayer, currentBet, maxBet, canPlay,
         <div className="glass p-4">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="font-display text-lg font-bold text-white">Table</h2>
-            <span className="text-xs text-emerald-100/60">{players.filter((player) => player.active).length} playing</span>
+            <span className="text-xs text-emerald-100/60">{onlineCount} of {activePlayers.length} here</span>
           </div>
           <ul className="grid gap-1.5">
             {players.map((player, index) => {
               const stats = player.stats || {};
               const isTurn = !gameOver && player.name === game.currentPlayerName;
               return (
-                <li key={player.name} className={cn("seat", isTurn && "is-turn", !player.active && "opacity-40")}>
+                <li key={player.name} className={cn("seat", isTurn && "is-turn", recentlyJoined.includes(player.name) && "is-new", !player.active && "opacity-40")}>
                   <span className="w-5 text-center text-xs font-bold text-emerald-100/50">{index + 1}</span>
-                  <Avatar name={player.name} size="sm" />
+                  <span className="relative">
+                    <Avatar name={player.name} size="sm" />
+                    {player.active && <PresenceDot online={isOnline(player.name)} />}
+                  </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5 truncate font-semibold text-white">
                       {player.name}
@@ -980,7 +1116,8 @@ function GameScreen({game, players, loggedInPlayer, currentBet, maxBet, canPlay,
                       {gameOver && index === 0 && <Crown size={14} className="text-gold" />}
                     </span>
                     <span className="block text-xs text-emerald-100/60">
-                      {stats.numCorrectGuesses || 0} right · {stats.fingersDrank || 0} {game.drinkType}{stats.fingersDrank === 1 ? "" : "s"}
+                      {!player.active ? "left the game" : recentlyJoined.includes(player.name) ? <span className="font-semibold text-emerald-300">just joined</span> : isOnline(player.name) ? "here" : "away"}
+                      {" · "}{stats.numCorrectGuesses || 0} right · {stats.fingersDrank || 0} {game.drinkType}{stats.fingersDrank === 1 ? "" : "s"}
                     </span>
                   </span>
                   {isTurn && <span className="turn-dot" aria-label="Current turn" />}
@@ -1007,6 +1144,56 @@ function GameScreen({game, players, loggedInPlayer, currentBet, maxBet, canPlay,
   );
 }
 
+// Size the cards from the space the table actually has left, in both directions,
+// so the card area always fits the screen (phone, iPad, laptop, portrait or landscape).
+function useFitCards(ref) {
+  const [fit, setFit] = useState({width: null, showDeck: false});
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return undefined;
+    const measure = () => {
+      const {width, height} = element.getBoundingClientRect();
+      if (!width || !height) return;
+      const showDeck = width >= 520;
+      // Two cards side by side (previous + current), plus the deck when there's room.
+      const byWidth = width / (showDeck ? 3.3 : 2.4);
+      // Cards are 5:7; keep room for the bounce when a new card lands.
+      const byHeight = (height - 20) / 1.4;
+      const next = Math.round(Math.max(56, Math.min(byWidth, byHeight, 210)));
+      setFit((current) => (current.width === next && current.showDeck === showDeck ? current : {width: next, showDeck}));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref]);
+
+  return fit;
+}
+
+function ConnectionPill({status}) {
+  if (status === "live") {
+    return <span className="conn-pill is-live" title="Live: moves appear instantly"><span className="conn-dot" />Live</span>;
+  }
+  if (status === "idle") return null;
+  return (
+    <span className="conn-pill is-waiting" role="status">
+      <Loader2 size={12} className="animate-spin" />
+      {status === "connecting" ? "Connecting…" : "Reconnecting…"}
+    </span>
+  );
+}
+
+function PresenceDot({online, turn}) {
+  return (
+    <span
+      className={cn("presence-dot", online ? "is-online" : "is-away", turn && "is-turn")}
+      aria-label={online ? "here" : "away"}
+    />
+  );
+}
+
 function ResultBadge({status}) {
   if (status !== true && status !== false) return null;
   return (
@@ -1019,7 +1206,7 @@ function ResultBadge({status}) {
 function DeckStack({count}) {
   if (!count) return null;
   return (
-    <div className="deck-stack hidden sm:block" aria-label={`${count} cards in the deck`}>
+    <div className="deck-stack" aria-label={`${count} cards in the deck`}>
       <div className="card-back" />
       <div className="card-back" />
       <div className="card-back" />
@@ -1408,8 +1595,8 @@ function CardFace({card, entering, revealAfterSlide, previous}) {
 
 function Toast({notice}) {
   return (
-    <div className={cn("toast", notice.tone === "error" && "is-error", notice.tone === "success" && "is-success")} role="status">
-      {notice.tone === "error" ? <X size={16} /> : notice.tone === "success" ? <Check size={16} /> : <Beer size={16} />}
+    <div key={notice.id} className={cn("toast", notice.tone === "error" && "is-error", notice.tone === "success" && "is-success", notice.tone === "join" && "is-join", notice.tone === "turn" && "is-turn")} role="status">
+      {notice.tone === "error" ? <X size={16} /> : notice.tone === "success" ? <Check size={16} /> : notice.tone === "join" ? <UserPlus size={16} /> : notice.tone === "turn" ? <Spade size={16} /> : <Beer size={16} />}
       {notice.message}
     </div>
   );
@@ -1432,7 +1619,9 @@ function api(url, options = {}) {
     }
   }).then(async (response) => {
     if (!response.ok) {
-      throw new Error(await response.text());
+      const error = new Error(await response.text());
+      error.status = response.status;
+      throw error;
     }
     if (response.status === 204) return null;
     const text = await response.text();
@@ -1458,6 +1647,16 @@ function gameLabel(game) {
 
 function activePlayers(game) {
   return (game.players || []).filter((player) => player.active).map((player) => player.name);
+}
+
+// True when game a is a newer state than the timestamp "since" (or we can't tell)
+function guessCount(game) {
+  return (game?.players || []).reduce((total, player) => total + (player.stats?.guesses?.length || 0), 0);
+}
+
+function isNewerGame(a, since) {
+  if (!a?.updatedAt || !since) return true;
+  return new Date(a.updatedAt).getTime() > new Date(since).getTime();
 }
 
 function sameCard(a, b) {

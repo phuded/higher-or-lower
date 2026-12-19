@@ -1,26 +1,13 @@
 import Game, {Card, GamePlayer} from "../models/game";
 import {updatePlayer} from "./playerService";
+import {broadcast, closeGame} from "./realtime";
 
 
-function notifyClients(gameId, game, prevPlayer, playerUpdates){
+// Push the new game state to everyone connected to it, including the player who
+// made the change (their other devices need it; their current screen ignores it).
+function notifyClients(gameId, game, playerUpdates){
 
-    // Web Socket Push to relevant clients
-    let wsClients = global.clients[gameId];
-
-    if(wsClients){
-
-        Object.entries(wsClients).forEach(entry => {
-
-            let clientPlayerName = entry[0];
-            let clientConnection = entry[1];
-
-            if(clientPlayerName !== prevPlayer) {
-
-                clientConnection.send(JSON.stringify({game: game, playerUpdates: playerUpdates}));
-            }
-        });
-    }
-
+    broadcast(gameId, {game: game, playerUpdates: playerUpdates || undefined});
 }
 
 export async function getGames(req, res) {
@@ -114,6 +101,11 @@ export async function updateGame(id, playerName, loggedInPlayerName, guess, bet,
         return res.status(404).send({error: "Cannot update game: " + id + ": Not found"});
     }
 
+    if(!game){
+
+        return res.status(404).send({error: "Cannot update game: " + id + ": Not found"});
+    }
+
     const currentPlayerName = game.currentPlayerName;
 
     if(!game.playAsAnyone && (currentPlayerName != playerName)){
@@ -141,7 +133,7 @@ export async function updateGame(id, playerName, loggedInPlayerName, guess, bet,
     await game.save();
 
     // Notify via WS
-    notifyClients(id, game, loggedInPlayerName, null);
+    notifyClients(id, game, null);
 
     return res.send(game);
 };
@@ -264,22 +256,30 @@ export async function updateGamePlayers(id, newPlayers, playersToRemove, res) {
     await game.save();
 
     // Notify via WS
-    notifyClients(id, game, null, playerUpdates);
+    notifyClients(id, game, playerUpdates);
 
     return res.send(game);
 };
 
 export async function deleteGame(id, res) {
 
-    const result = await Game.findByIdAndDelete(id);
+    let result;
 
-    if(result.deletedCount == 0){
+    try {
+        result = await Game.findByIdAndDelete(id);
+    }
+    catch (e) {
 
-        return res.status(500).send();
+        return res.status(404).send({error: "Cannot delete game: " + id});
     }
 
-    // Delete the WS map - this will kick out the last in the game
-    delete global.clients[id];
+    if(!result){
+
+        return res.status(404).send();
+    }
+
+    // Tell anyone still connected, then close their sockets
+    closeGame(id);
 
     return res.send();
  };

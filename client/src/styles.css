@@ -214,6 +214,12 @@ label {
   box-shadow: 0 20px 40px -10px rgb(0 0 0 / 0.7);
 }
 
+@media (min-width: 768px) {
+  .bottom-nav {
+    display: none;
+  }
+}
+
 .bottom-nav-item {
   display: grid;
   justify-items: center;
@@ -450,10 +456,12 @@ label {
 /* The table                                                           */
 /* ------------------------------------------------------------------ */
 
+/* The table fills the screen below the header (and above the phone tab bar), never more */
 .felt {
   position: relative;
   display: flex;
-  min-height: min(38rem, calc(100dvh - 12rem));
+  height: calc(100dvh - 4rem - env(safe-area-inset-top) - 1rem - 6.5rem - env(safe-area-inset-bottom));
+  min-height: 17rem;
   flex-direction: column;
   overflow: hidden;
   border: 1px solid rgb(255 255 255 / 0.08);
@@ -472,6 +480,120 @@ label {
 @media (min-width: 640px) {
   .felt {
     padding: 1.75rem;
+  }
+}
+
+@media (min-width: 768px) {
+  .felt {
+    height: calc(100dvh - 4rem - env(safe-area-inset-top) - 3.25rem);
+    max-height: 52rem;
+  }
+}
+
+.felt-cards {
+  position: relative;
+  display: grid;
+  flex: 1 1 0;
+  min-height: 0;
+  place-items: center;
+  margin: 0.75rem 0;
+}
+
+.felt-controls {
+  display: grid;
+  gap: 0.75rem;
+}
+
+/* Short screens (phones in landscape, small laptops): compact header, tabs on top,
+   controls side by side, so the cards keep as much height as possible */
+@media (max-height: 560px) {
+  .app-header-inner {
+    padding-top: 0.375rem !important;
+    padding-bottom: 0.375rem !important;
+  }
+
+  .app-subtitle {
+    display: none !important;
+  }
+
+  .app-tabs {
+    display: flex !important;
+  }
+
+  .app-tabs .tab {
+    padding: 0.3rem 0.75rem;
+  }
+
+  .bottom-nav {
+    display: none;
+  }
+
+  .app-main {
+    padding-top: 0.5rem !important;
+    padding-bottom: 1.5rem !important;
+  }
+
+  .felt-status {
+    flex-direction: row !important;
+    align-items: center !important;
+  }
+
+  .felt {
+    height: calc(100dvh - 3.25rem - env(safe-area-inset-top) - 1rem - env(safe-area-inset-bottom));
+    min-height: 13rem;
+    padding: 0.75rem 1rem;
+    border-radius: 1.25rem;
+  }
+
+  .felt-sub,
+  .felt-strip {
+    display: none !important;
+  }
+
+  .felt h1 {
+    font-size: 1.25rem;
+  }
+
+  .felt-cards {
+    margin: 0.25rem 0;
+  }
+
+  .felt-controls {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .bet-row {
+    padding: 0.35rem 0.5rem;
+    gap: 0.4rem;
+  }
+
+  .bet-row > span {
+    display: none;
+  }
+
+  .chip {
+    width: 2.1rem;
+    height: 2.1rem;
+  }
+
+  .guess-btn {
+    min-height: 3rem !important;
+    font-size: 1.1rem !important;
+    border-radius: 0.9rem;
+  }
+}
+
+/* Short and narrow (small phones): a little less padding everywhere */
+@media (max-height: 700px) and (max-width: 640px) {
+  .felt-strip,
+  .felt-sub {
+    display: none !important;
+  }
+
+  .guess-btn {
+    min-height: 3.75rem;
   }
 }
 
@@ -675,6 +797,72 @@ label {
   background: rgb(245 185 66 / 0.08);
 }
 
+.seat.is-new {
+  animation: seat-new 1.2s ease-out 2;
+}
+
+@keyframes seat-new {
+  0%, 100% { background: transparent; }
+  30% { background: rgb(52 211 153 / 0.18); }
+}
+
+.join-pop {
+  animation: join-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes join-pop {
+  from { transform: scale(0.3); opacity: 0; }
+}
+
+.presence-dot {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 0.7rem;
+  height: 0.7rem;
+  border: 2px solid var(--color-felt-800);
+  border-radius: 999px;
+}
+
+.presence-dot.is-online { background: #34d399; }
+.presence-dot.is-away { background: #64748b; }
+.presence-dot.is-turn { box-shadow: 0 0 0 2px var(--color-gold); }
+
+.conn-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: 999px;
+  padding: 0.2rem 0.6rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.conn-pill.is-live {
+  color: #6ee7b7;
+}
+
+.conn-pill.is-waiting {
+  background: rgb(245 185 66 / 0.15);
+  color: var(--color-gold);
+}
+
+.conn-dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: #34d399;
+  box-shadow: 0 0 0 0 rgb(52 211 153 / 0.6);
+  animation: live-pulse 2s infinite;
+}
+
+@keyframes live-pulse {
+  70% { box-shadow: 0 0 0 6px rgb(52 211 153 / 0); }
+  100% { box-shadow: 0 0 0 0 rgb(52 211 153 / 0); }
+}
+
 .turn-dot {
   width: 0.6rem;
   height: 0.6rem;
@@ -773,7 +961,7 @@ label {
 }
 
 .deck-stack {
-  --card-width: clamp(5.5rem, 14vw, 8rem);
+  --card-width: calc(var(--fit-card-width, 8rem) * 0.8);
   position: relative;
   width: var(--card-width);
   aspect-ratio: 5 / 7;
@@ -796,7 +984,7 @@ label {
 /* Card lane: previous card on the left, current card on the right. */
 
 .card-window {
-  --card-width: clamp(7.5rem, 30vw, 11rem);
+  --card-width: var(--fit-card-width, clamp(7.5rem, 30vw, 11rem));
   --card-gap: clamp(0.75rem, 3vw, 1.5rem);
   overflow: hidden;
   padding: 1.5rem 0.75rem 2.25rem;
@@ -804,11 +992,6 @@ label {
   perspective: 1200px;
 }
 
-@media (min-width: 1024px) {
-  .card-window {
-    --card-width: clamp(9rem, 13vw, 12rem);
-  }
-}
 
 .card-window-single {
   width: calc(var(--card-width) + 1.5rem);
@@ -1021,6 +1204,10 @@ label {
 .toast.is-success svg { color: #34d399; }
 .toast.is-error { border-color: rgb(244 63 94 / 0.4); }
 .toast.is-error svg { color: #fb7185; }
+.toast.is-join { border-color: rgb(52 211 153 / 0.4); }
+.toast.is-join svg { color: #34d399; }
+.toast.is-turn { border-color: rgb(245 185 66 / 0.6); background: rgb(40 30 8 / 0.95); }
+.toast.is-turn svg { color: var(--color-gold); }
 
 @keyframes toast-in {
   from { opacity: 0; transform: translate(-50%, 16px); }

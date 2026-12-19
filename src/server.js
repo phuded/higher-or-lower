@@ -7,6 +7,7 @@ import mongoose from "mongoose";
 import http from "http";
 import WebSocketServer from "websocket";
 import "@babel/polyfill";
+import {addConnection, removeConnection} from "./api/services/realtime";
 
 const app = express();
 const port = process.env.PORT || 8080;
@@ -26,9 +27,6 @@ app.use("/:gameId/:playerName", express.static(path.join(__dirname, '../public')
 app.use(function(req, res) {
     res.status(404).send({url: req.originalUrl + ' not found'})
 });
-
-// WS Clients
-global.clients = {};
 
 const server = http.createServer();
 
@@ -63,61 +61,38 @@ const wsServer = new WebSocketServer.server({
     httpServer: server
 });
 
-// WebSocket server
+// WebSocket server: /ws/<gameId>/<playerName>
 wsServer.on('request', function(request) {
 
-    const clients = global.clients;
+    const parts = request.resourceURL.pathname.split("/").filter(Boolean);
 
-    const path = request.resourceURL.path.substr(1).split("/");
+    if (parts.length !== 3 || parts[0] !== "ws") {
 
-    const gameId = path[1];
-    const playerName = path[2];
+        return request.reject(404, "Unknown socket path");
+    }
+
+    const gameId = parts[1];
+    const playerName = decodeURIComponent(parts[2]);
 
     const connection = request.accept(null, request.origin);
 
-    if(!clients[gameId]){
+    addConnection(gameId, playerName, connection);
 
-        clients[gameId] = {};
-    }
+    console.log("Added WS client for game: " + gameId + " - " + playerName);
 
-    clients[gameId][playerName] = connection;
+    // Clients send "ping" as a heartbeat so they can spot a dead connection quickly
+    connection.on('message', function(message) {
 
-    console.log("Added WS client for game: " + gameId +  " - " + playerName);
+        if (message.type === 'utf8' && message.utf8Data === "ping") {
 
-    // // This is the most important callback for us, we'll handle
-    // // all messages from users here.
-    // connection.on('message', function(message) {
-    //
-    //     console.log(message);
-    //
-    //     for (var i = 0; i < clients.length; i++) {
-    //         clients[i].sendUTF(message);
-    //     }
-    //
-    //     if (message.type === 'utf8') {
-    //         // process WebSocket message
-    //     }
-    // });
-
-    connection.on('close', function(connection) {
-
-        if(!clients[gameId] || !clients[gameId][playerName]) {
-
-            return;
+            connection.sendUTF("pong");
         }
+    });
 
-        // close user connection
-        delete clients[gameId][playerName];
+    connection.on('close', function() {
 
-        console.log("Removed WS client for game:" + gameId +  " - " + playerName);
+        removeConnection(gameId, playerName, connection);
 
-        if (Object.keys(clients[gameId]).length == 0) {
-
-            // Delete the WS map
-            delete clients[gameId];
-
-            console.log("Removed all WS client for game:" + gameId);
-        }
-
+        console.log("Removed WS client for game: " + gameId + " - " + playerName);
     });
 });
