@@ -14,6 +14,10 @@ let gamePlayerSchema = new mongoose.Schema({
     name: String,
     rank: Number,
     active: {type: Boolean, default: true},
+    // Secret for this seat; stripped from every response except to its holder/owner
+    seatToken: String,
+    // True once someone has taken this seat on a device
+    claimed: {type: Boolean, default: false},
     stats: {type: gamePlayerStatsSchema, default: () => ({})}
 });
 
@@ -23,7 +27,9 @@ let cardSchema = new mongoose.Schema({
 });
 
 let gameSchema = new mongoose.Schema({
-    name: {type: String, required: true},
+    name: {type: String, required: true, maxlength: 60},
+    // Secret for the game's creator (delete game, invite links); never sent to others
+    ownerToken: String,
     owner: String,
     players: [gamePlayerSchema],
     currentPlayerName: String,
@@ -39,11 +45,17 @@ let gameSchema = new mongoose.Schema({
     fingersToDrink: {type: Number, default: 0},
     drinkType: String,
     cardsLeft: Number
-}, {timestamps: true});
+// optimisticConcurrency: every save checks the version it loaded, so two simultaneous
+// moves can't both be applied to the same card (the second one fails and is retried or refused)
+}, {timestamps: true, optimisticConcurrency: true});
 
 gameSchema.methods.toJSON = function() {
     const obj = this.toObject();
     delete obj.cards;
+    // Tells clients whether seats are protected (games made before tokens are not)
+    obj.secured = Boolean(obj.ownerToken);
+    delete obj.ownerToken;
+    (obj.players || []).forEach(player => { delete player.seatToken; });
     return obj;
 };
 

@@ -1,3 +1,4 @@
+import {isAdmin} from "./access";
 import Player from "../models/player";
 
 export async function getPlayers(req, res) {
@@ -46,7 +47,12 @@ export async function getPlayer(name, res) {
 
 export async function createPlayer(req, res) {
 
-    const newPlayer = req.body;
+    // Only these fields: scores are earned in games, not posted
+    const newPlayer = {
+        name: req.body.name,
+        firstName: req.body.firstName || undefined,
+        surname: req.body.surname || undefined
+    };
 
     let result;
 
@@ -55,49 +61,38 @@ export async function createPlayer(req, res) {
     }
     catch (e) {
 
-        return res.status(500).send({error: e.errmsg});
+        const status = e.code === 11000 ? 409 : 400;
+        return res.status(status).send({error: status === 409 ? "Username taken" : "Invalid player"});
     }
 
     return res.send(result);
 };
 
+// Raises a player's all-time records in one atomic update ($max only ever raises a value),
+// so two games finishing at once can't overwrite each other's records
 export async function updatePlayer(playerName, maxCorrect, maxIncorrect, fingers) {
-
-    let foundPlayer;
 
     try {
 
-        foundPlayer = await Player.findOne({name: playerName});
+        return await Player.findOneAndUpdate(
+            {name: playerName},
+            {$max: {maxCorrect: maxCorrect || 0, maxIncorrect: maxIncorrect || 0, maxFingers: fingers || 0}, $set: {lastPlayed: new Date()}},
+            {new: true}
+        );
     }
     catch (e) {
 
-        return;
+        console.error("Could not update player records for " + playerName, e);
     }
-
-    if(maxCorrect > foundPlayer.maxCorrect){
-
-        foundPlayer.maxCorrect = maxCorrect;
-    }
-
-    if(maxIncorrect > foundPlayer.maxIncorrect){
-
-        foundPlayer.maxIncorrect = maxIncorrect;
-    }
-
-    if(fingers > foundPlayer.maxFingers){
-
-        foundPlayer.maxFingers = fingers;
-    }
-
-    foundPlayer.lastPlayed = new Date();
-
-    foundPlayer = await foundPlayer.save();
-
-    return foundPlayer;
 };
 
 
 export async function deletePlayer(req, res) {
+
+    if(!isAdmin(req)){
+
+        return res.status(403).send({error: "Admin only"});
+    }
 
     const name = req.params.name;
 
@@ -105,7 +100,7 @@ export async function deletePlayer(req, res) {
 
     if(result.deletedCount == 0){
 
-        return res.status(500).send();
+        return res.status(404).send();
     }
 
     return res.send();

@@ -1,4 +1,7 @@
-import {getGames as sGetGames, getGame as sGetGame, createGame as sCreateGame, updateGame as sUpdateGame, updateGamePlayers as sUpdateGamePlayers, deleteGame as sDeleteGame} from "../services/gameService";
+import {getGames as sGetGames, getGame as sGetGame, createGame as sCreateGame, updateGame as sUpdateGame, updateGamePlayers as sUpdateGamePlayers, deleteGame as sDeleteGame, getInvites as sGetInvites} from "../services/gameService";
+import {seatTokenFrom, ownerTokenFrom} from "../services/access";
+
+const DRINK_TYPES = ["finger", "swig", "shot", "sip"];
 
 export async function getGame(req, res) {
 
@@ -28,7 +31,25 @@ export async function createGame(req, res) {
         return res.status(400).send({error: "Invalid parameters"});
     }
 
-    return sCreateGame(gameBody, res);
+    if(!Array.isArray(gameBody.players) || gameBody.players.length > 20 || !DRINK_TYPES.includes(gameBody.drinkType) || String(gameBody.name).length > 60){
+
+        return res.status(400).send({error: "Invalid parameters"});
+    }
+
+    // Only the fields a new game is made from
+    const game = {
+        name: String(gameBody.name),
+        owner: String(gameBody.owner),
+        players: gameBody.players.map(String),
+        drinkType: gameBody.drinkType,
+        playAsAnyone: gameBody.playAsAnyone,
+        removeCards: gameBody.removeCards,
+        wholePack: gameBody.wholePack,
+        betAnyCard: gameBody.betAnyCard,
+        limitBetsToOne: gameBody.limitBetsToOne
+    };
+
+    return sCreateGame(game, res);
 
 };
 
@@ -48,7 +69,17 @@ export async function updateGame(req, res) {
         return res.status(400).send({error: "Invalid parameters"});
     }
 
-    return sUpdateGame(id, turnBody.playerName, turnBody.loggedInPlayerName, (turnBody.guess == "true"), parseInt(turnBody.bet), res);
+    const bet = parseInt(turnBody.bet);
+
+    if(!Number.isInteger(bet) || bet < 0 || bet > 4){
+
+        return res.status(400).send({error: "Invalid bet"});
+    }
+
+    // Optional: the cards left when the player made their call, so a stale move is refused
+    const expectedCardsLeft = turnBody.cardsLeft == null ? null : parseInt(turnBody.cardsLeft);
+
+    return sUpdateGame(id, turnBody.playerName, turnBody.loggedInPlayerName, (turnBody.guess == "true"), bet, seatTokenFrom(req), expectedCardsLeft, res);
 };
 
 export async function updateGamePlayers(req, res) {
@@ -67,7 +98,7 @@ export async function updateGamePlayers(req, res) {
         return res.status(400).send({error: "Invalid parameters"});
     }
 
-    return sUpdateGamePlayers(id, turnBody.players, turnBody.playersToRemove, res);
+    return sUpdateGamePlayers(id, turnBody.players, turnBody.playersToRemove, seatTokenFrom(req), ownerTokenFrom(req), res);
 };
 
 
@@ -80,5 +111,10 @@ export async function deleteGame(req, res) {
         return res.status(400).send({error: "Invalid parameters: no ID specified."});
     }
 
-    return sDeleteGame(id, res);
+    return sDeleteGame(id, ownerTokenFrom(req), res);
+};
+
+export async function getInvites(req, res) {
+
+    return sGetInvites(req.params.id, ownerTokenFrom(req), res);
 };

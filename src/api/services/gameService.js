@@ -1,6 +1,7 @@
 import Game, {Card, GamePlayer} from "../models/game";
 import {updatePlayer} from "./playerService";
 import {broadcast, closeGame} from "./realtime";
+import {newToken, holdsSeat, isOwner, isLegacyGame, findSeat} from "./access";
 
 
 // Push the new game state to everyone connected to it, including the player who
@@ -59,12 +60,15 @@ export async function createGame(gameBody, res) {
 
     const players = [];
 
+    // The creator's seat is theirs; invited players' seats wait for their invite link
     gameBody.players.forEach(function (playerName) {
 
-        players.push(new GamePlayer({name: playerName}));
+        players.push(new GamePlayer({name: playerName, seatToken: newToken(), claimed: playerName === gameBody.owner}));
     });
 
     newGame.players = players;
+
+    newGame.ownerToken = newToken();
 
     newGame.currentPlayerName = newGame.players[0].name;
 
@@ -84,11 +88,12 @@ export async function createGame(gameBody, res) {
         return res.status(500).send({error: e.errmsg});
     }
 
-    return res.send(result);
+    // Only the creator gets the tokens: their own seat, the owner token, and every seat for invite links
+    return res.send({...result.toJSON(), access: {owner: result.ownerToken, seats: seatTokens(result.players)}});
 
 };
 
-export async function updateGame(id, playerName, loggedInPlayerName, guess, bet, res) {
+export async function updateGame(id, playerName, loggedInPlayerName, guess, bet, seatToken, expectedCardsLeft, res) {
 
     let game;
 
@@ -106,11 +111,28 @@ export async function updateGame(id, playerName, loggedInPlayerName, guess, bet,
         return res.status(404).send({error: "Cannot update game: " + id + ": Not found"});
     }
 
+    // Only someone holding a seat in this game may play, and (unless "play as anyone") only their own turn
+    if(!holdsSeat(game, loggedInPlayerName, seatToken) || !findSeat(game, loggedInPlayerName)?.active){
+
+        return res.status(403).send({error: "Not your seat"});
+    }
+
+    if(!game.playAsAnyone && playerName !== loggedInPlayerName){
+
+        return res.status(403).send({error: "Not your turn"});
+    }
+
     const currentPlayerName = game.currentPlayerName;
 
     if(!game.playAsAnyone && (currentPlayerName != playerName)){
 
         return res.status(400).send({error: "Cannot update game: " + id + ": Invalid current player: " + playerName});
+    }
+
+    // The move was made against a card that has since changed (someone else played first)
+    if(Number.isInteger(expectedCardsLeft) && expectedCardsLeft !== game.cardsLeft){
+
+        return res.status(409).send({error: "Someone else played first"});
     }
 
     if(game.limitBetsToOne && bet > 1){
@@ -130,7 +152,19 @@ export async function updateGame(id, playerName, loggedInPlayerName, guess, bet,
     // Rank Players
     rankPlayers(game.players);
 
-    await game.save();
+    try {
+
+        await game.save();
+    }
+    catch (e) {
+
+        if(e.name === "VersionError"){
+
+            return res.status(409).send({error: "Someone else played first"});
+        }
+
+        throw e;
+    }
 
     // Notify via WS
     notifyClients(id, game, null);
@@ -176,7 +210,25 @@ function rankPlayers(players){
     };
 };
 
-export async function updateGamePlayers(id, newPlayers, playersToRemove, res) {
+export async function updateGamePlayers(id, newPlayers, playersToRemove, seatToken, ownerToken, res, attempt = 0) {
+
+    try {
+
+        return await applyPlayerChanges(id, newPlayers, playersToRemove, seatToken, ownerToken, res);
+    }
+    catch (e) {
+
+        // Someone else changed the game while we were: start again from the latest copy
+        if(e.name === "VersionError" && attempt < 3){
+
+            return updateGamePlayers(id, newPlayers, playersToRemove, seatToken, ownerToken, res, attempt + 1);
+        }
+
+        throw e;
+    }
+}
+
+async function applyPlayerChanges(id, newPlayers, playersToRemove, seatToken, ownerToken, res) {
 
     let game;
 
@@ -189,13 +241,30 @@ export async function updateGamePlayers(id, newPlayers, playersToRemove, res) {
         return res.status(404).send({error: "Cannot update game: " + id + ": Not found"});
     }
 
+    if(!game){
+
+        return res.status(404).send({error: "Cannot update game: " + id + ": Not found"});
+    }
+
     let gameUpdated = false;
+    let seatsClaimed = false;
 
     const playerUpdates = {added: [], removed: []};
 
+    // Seat tokens handed back to whoever made this request
+    const grantedSeats = {};
+
     if(newPlayers){
 
-        newPlayers.forEach(function (newPlayer) {
+        for(const newPlayer of newPlayers){
+
+            const seat = findSeat(game, newPlayer);
+
+            // Someone else already sat here: they need the invite link (or the owner) to take it
+            if(seat && seat.claimed && !isLegacyGame(game) && !holdsSeat(game, newPlayer, seatToken) && !isOwner(game, ownerToken)){
+
+                return res.status(409).send({error: "Seat taken", seat: newPlayer});
+            }
 
             const updated = addPlayerToGame(game, newPlayer);
 
@@ -206,10 +275,35 @@ export async function updateGamePlayers(id, newPlayers, playersToRemove, res) {
                 playerUpdates.added.push(newPlayer);
             }
 
-        });
+            const joinedSeat = findSeat(game, newPlayer);
+
+            if(!isLegacyGame(game)){
+
+                if(!joinedSeat.seatToken){
+
+                    joinedSeat.seatToken = newToken();
+                }
+
+                if(!joinedSeat.claimed){
+
+                    joinedSeat.claimed = true;
+                    seatsClaimed = true;
+                }
+
+                grantedSeats[newPlayer] = joinedSeat.seatToken;
+            }
+        }
     }
 
     if(playersToRemove){
+
+        for(const playerToRemove of playersToRemove){
+
+            if(!holdsSeat(game, playerToRemove, seatToken) && !isOwner(game, ownerToken)){
+
+                return res.status(403).send({error: "Not your seat"});
+            }
+        }
 
         playersToRemove.forEach(function (playerToRemove) {
 
@@ -227,7 +321,12 @@ export async function updateGamePlayers(id, newPlayers, playersToRemove, res) {
 
     if(!gameUpdated){
 
-        return res.status(200).send(game);
+        if(seatsClaimed){
+
+            await game.save();
+        }
+
+        return res.status(200).send({...game.toJSON(), access: {seats: grantedSeats}});
     }
 
     const allActivePlayers = getAllActivePlayers(game.players);
@@ -235,7 +334,7 @@ export async function updateGamePlayers(id, newPlayers, playersToRemove, res) {
     // No Players including current in game
     if((!allActivePlayers || allActivePlayers.length == 0)){
 
-        return deleteGame(id, res);
+        return removeGame(id, res);
 
     }
 
@@ -258,10 +357,36 @@ export async function updateGamePlayers(id, newPlayers, playersToRemove, res) {
     // Notify via WS
     notifyClients(id, game, playerUpdates);
 
-    return res.send(game);
+    return res.send({...game.toJSON(), access: {seats: grantedSeats}});
 };
 
-export async function deleteGame(id, res) {
+export async function deleteGame(id, ownerToken, res) {
+
+    let game;
+
+    try {
+        game = await Game.findById(id);
+    }
+    catch (e) {
+
+        return res.status(404).send();
+    }
+
+    if(!game){
+
+        return res.status(404).send();
+    }
+
+    // Finished games can be cleared by anyone; games in progress only by their creator
+    if(game.cardsLeft !== 0 && !isOwner(game, ownerToken)){
+
+        return res.status(403).send({error: "Only the game's creator can delete it"});
+    }
+
+    return removeGame(id, res);
+}
+
+async function removeGame(id, res) {
 
     let result;
 
@@ -284,6 +409,47 @@ export async function deleteGame(id, res) {
     return res.send();
  };
 
+
+// Invite links for every seat: only the game's creator may see these
+export async function getInvites(id, ownerToken, res) {
+
+    let game;
+
+    try {
+        game = await Game.findById(id);
+    }
+    catch (e) {
+
+        return res.status(404).send();
+    }
+
+    if(!game){
+
+        return res.status(404).send();
+    }
+
+    if(isLegacyGame(game) || !isOwner(game, ownerToken)){
+
+        return res.status(403).send({error: "Only the game's creator can see invite links"});
+    }
+
+    return res.send({seats: seatTokens(game.players)});
+}
+
+function seatTokens(players){
+
+    const seats = {};
+
+    players.forEach(player => {
+
+        if(player.seatToken){
+
+            seats[player.name] = player.seatToken;
+        }
+    });
+
+    return seats;
+}
 
 function newPack(wholePack){
 

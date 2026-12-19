@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {createRoot} from "react-dom/client";
+import {accessHeaders, inviteLink, ownerToken, saveAccess, seatToken, takeInviteToken} from "./access";
 import {
   ArrowDown,
   ArrowLeft,
@@ -102,7 +103,9 @@ function App() {
   const currentPlayer = game?.currentPlayerName;
   const isGameActive = Boolean(game);
   const gameOver = game?.cardsLeft === 0;
-  const canPlay = isGameActive && !gameOver && !cardAnimation && (game.playAsAnyone || currentPlayer === loggedInPlayer);
+  // In secured games you can only play from a device that holds your seat
+  const hasSeat = Boolean(game) && (!game.secured || Boolean(seatToken(game._id, loggedInPlayer)));
+  const canPlay = isGameActive && !gameOver && !cardAnimation && hasSeat && (game.playAsAnyone || currentPlayer === loggedInPlayer);
   const canBet = canPlay && (game.betAnyCard || (currentCard?.value > 5 && currentCard?.value < 11));
   const maxBet = game?.limitBetsToOne ? 1 : 4;
 
@@ -268,6 +271,7 @@ function App() {
       const [gameId, pathPlayer] = parts;
       const playerName = pathPlayer || storedPlayer;
       if (playerName) {
+        takeInviteToken(gameId, playerName.toLowerCase());
         void resumeGame(gameId, playerName);
       } else {
         history.replaceState({}, "", "/");
@@ -300,7 +304,7 @@ function App() {
         selectedGameName: gameLabel(loadedGame),
         mode: "existing"
       }));
-      await joinGame(gameId, playerName.toLowerCase(), true);
+      await joinGame(gameId, playerName.toLowerCase());
     } catch {
       history.replaceState({}, "", "/");
     }
@@ -397,6 +401,7 @@ function App() {
             limitBetsToOne: setup.options.limitBetsToOne
           })
         });
+        saveAccess(createdGame._id, createdGame.access);
         enterGame(createdGame, setup.playerName);
       } else if (setup.selectedGameId) {
         await joinGame(setup.selectedGameId, setup.playerName);
@@ -408,13 +413,21 @@ function App() {
     }
   }
 
-  async function joinGame(gameId, playerName, skipPut = false) {
-    const joinedGame = skipPut
-      ? await api(`/api/games/${gameId}`)
-      : await api(`/api/games/${gameId}/players`, {
+  async function joinGame(gameId, playerName) {
+    let joinedGame;
+    try {
+      joinedGame = await api(`/api/games/${gameId}/players`, {
         method: "PUT",
+        headers: accessHeaders(gameId, playerName),
         body: formBody({players: [playerName]})
       });
+      saveAccess(gameId, joinedGame.access);
+    } catch (error) {
+      if (error.status !== 409) throw error;
+      // Someone is already sitting in this seat on another device: watch, but don't play
+      joinedGame = await api(`/api/games/${gameId}`);
+      showNotice(`${playerName} is already playing on another device. Ask ${joinedGame.owner} for your invite link.`, "error", 6000);
+    }
 
     enterGame(joinedGame, playerName);
   }
@@ -431,7 +444,12 @@ function App() {
     setLoggedInPlayer(playerName);
     setCurrentBet(0);
     setSelectedStatsPlayer(null);
-    live.connect(nextGame._id, playerName);
+    // Watchers without a seat get no live feed (the server would refuse it); they can refresh
+    if (!nextGame.secured || seatToken(nextGame._id, playerName)) {
+      live.connect(nextGame._id, playerName, seatToken(nextGame._id, playerName));
+    } else {
+      live.disconnect();
+    }
     history.replaceState({}, "", `/${nextGame._id}/${playerName}/`);
     setActiveTab("game");
   }
@@ -447,17 +465,19 @@ function App() {
     try {
       nextGame = await api(`/api/games/${game._id}`, {
         method: "PUT",
+        headers: accessHeaders(game._id, loggedInPlayer),
         body: formBody({
           bet: currentBet,
           guess,
           playerName: game.currentPlayerName,
-          loggedInPlayerName: loggedInPlayer
+          loggedInPlayerName: loggedInPlayer,
+          cardsLeft: game.cardsLeft
         })
       });
-    } catch {
+    } catch (error) {
       // Usually someone else moved first or the connection blipped: catch up and try again
       turnInFlightRef.current = false;
-      showNotice("That move didn't go through. Catching up…", "error");
+      showNotice(error.status === 409 ? "Someone else just played. Catching up…" : "That move didn't go through. Catching up…", "error");
       void resync();
       return;
     }
@@ -511,13 +531,18 @@ function App() {
     if (!game || !loggedInPlayer) return;
     await api(`/api/games/${game._id}/players`, {
       method: "PUT",
+      headers: accessHeaders(game._id, loggedInPlayer),
       body: formBody({playersToRemove: [loggedInPlayer]})
     });
     exitGame();
   }
 
   async function deleteGame(gameId) {
-    await api(`/api/games/${gameId}`, {method: "DELETE"});
+    try {
+      await api(`/api/games/${gameId}`, {method: "DELETE", headers: accessHeaders(gameId)});
+    } catch (error) {
+      showNotice(error.status === 403 ? "Only the game's creator can delete a game in progress." : "Couldn't delete that game.", "error");
+    }
     await loadGames();
   }
 
@@ -529,7 +554,7 @@ function App() {
   const copyBase = window.location.href.split("/").slice(0, -2).join("/");
   const joinLinks = sortedGamePlayers
     .filter((player) => player.name !== loggedInPlayer)
-    .map((player) => `${player.name}: ${copyBase}/${player.name}`)
+    .map((player) => `${player.name}: ${inviteLink(copyBase, game?._id, player.name)}`)
     .join("\n");
 
   const tabs = [
@@ -573,7 +598,7 @@ function App() {
               online={online}
               recentlyJoined={recentlyJoined}
               connection={live.status}
-              onCopyInvite={(name) => copyText(`${copyBase}/${name}`, `${name}'s invite link`)}
+              onCopyInvite={(name) => copyText(inviteLink(copyBase, game._id, name), `${name}'s invite link`)}
               currentBet={currentBet}
               maxBet={maxBet}
               canPlay={canPlay}
@@ -617,7 +642,7 @@ function App() {
             selectedPlayer={selectedStatsPlayer}
             onSelectPlayer={setSelectedStatsPlayer}
             onCopyLinks={() => copyText(joinLinks, "Joining links")}
-            onCopyPlayer={(name) => copyText(`${copyBase}/${name}`, `${name} joining link`)}
+            onCopyPlayer={(name) => copyText(inviteLink(copyBase, game?._id, name), `${name} joining link`)}
             onPlay={() => setActiveTab("game")}
           />
         )}
@@ -738,7 +763,7 @@ function SetupScreen(props) {
         <div className="grid gap-2">
           {games.map((game) => {
             const noCards = game.cardsLeft === 0;
-            const canDelete = noCards || game.owner === setup.playerName;
+            const canDelete = noCards || !game.secured || Boolean(ownerToken(game._id));
             const active = activePlayers(game);
             return (
               <div key={game._id} className={cn("list-row", noCards && "opacity-50")}>

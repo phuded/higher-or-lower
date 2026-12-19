@@ -1,5 +1,6 @@
+import mongoose from "mongoose";
 import {getPlayer, getPlayers, createPlayer, deletePlayer} from "../controllers/playerController";
-import {getGame, getGames, createGame, updateGame, deleteGame, updateGamePlayers} from "../controllers/gameController";
+import {getGame, getGames, createGame, updateGame, deleteGame, updateGamePlayers, getInvites} from "../controllers/gameController";
 
 export default function routes(app) {
 
@@ -8,7 +9,14 @@ export default function routes(app) {
     /**
      * Returns ok as health response
      */
+    // Healthy only while the database is connected, so Docker can tell when the app is stuck
     app.get("/management/health", function (req, res) {
+
+        if (mongoose.connection.readyState !== 1) {
+
+            return res.status(503).send("Database unavailable");
+        }
+
         res.send('Ok');
     });
 
@@ -34,4 +42,6 @@ export default function routes(app) {
     app.route(root + "/api/games/:id").delete(deleteGame);
 
     app.route(root + "/api/games/:id/players").put(updateGamePlayers);
+
+    app.route(root + "/api/games/:id/invites").get(getInvites);
 };

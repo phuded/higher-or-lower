@@ -1,13 +1,27 @@
-# Runs the game, MongoDB and Caddy (HTTPS + WebSocket proxy) on one small server.
+# Runs the game, MongoDB, nightly backups and Caddy (HTTPS + WebSocket proxy) on one small server.
 # SITE_HOST is the public hostname, e.g. 1-2-3-4.sslip.io or drink-higher-lower.com
 services:
   app:
     build: ..
     restart: unless-stopped
+    init: true
     environment:
       MONGO_URL: mongodb://mongo:27017
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
     depends_on:
-      - mongo
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8080/management/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   mongo:
     image: mongo:7
@@ -15,6 +29,39 @@ services:
     command: ["--wiredTigerCacheSizeGB", "0.25"]
     volumes:
       - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    logging: *logging
+
+  # Nightly compressed dump of the game database into deploy/backups on the server,
+  # one file per day, kept for 14 days.
+  # Restore one: sudo docker compose exec -T mongo mongorestore --gzip --archive --drop < backups/<file>.gz
+  backup:
+    image: mongo:7
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          file=/backups/higherorlower-$$(date +%F).gz
+          if mongodump --quiet --uri mongodb://mongo:27017/higherorlower --gzip --archive=$$file; then
+            echo "Backed up to $$file"
+          else
+            echo "Backup failed"
+          fi
+          find /backups -name 'higherorlower-*.gz' -mtime +14 -delete
+          sleep 86400
+        done
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      mongo:
+        condition: service_healthy
+    logging: *logging
 
   caddy:
     image: caddy:2
@@ -30,6 +77,7 @@ services:
       - caddy-config:/config
     depends_on:
       - app
+    logging: *logging
 
 volumes:
   mongo-data:

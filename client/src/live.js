@@ -53,7 +53,8 @@ export function useLiveGame({onMessage, onReconnected}) {
     previous?.close();
 
     const protocol = window.location.protocol === "https:" ? "wss" : "ws";
-    const socket = new WebSocket(`${protocol}://${window.location.host}/ws/${encodeURIComponent(target.gameId)}/${encodeURIComponent(target.playerName)}`);
+    const query = target.token ? `?k=${encodeURIComponent(target.token)}` : "";
+    const socket = new WebSocket(`${protocol}://${window.location.host}/ws/${encodeURIComponent(target.gameId)}/${encodeURIComponent(target.playerName)}${query}`);
     socketRef.current = socket;
     setStatus(hasConnectedRef.current ? "reconnecting" : "connecting");
 
@@ -99,8 +100,8 @@ export function useLiveGame({onMessage, onReconnected}) {
     });
   }, [clearTimers, ping]);
 
-  const connect = useCallback((gameId, playerName) => {
-    targetRef.current = {gameId, playerName};
+  const connect = useCallback((gameId, playerName, token) => {
+    targetRef.current = {gameId, playerName, token};
     attemptRef.current = 0;
     hasConnectedRef.current = false;
     open();
