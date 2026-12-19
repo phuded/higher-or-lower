@@ -1,7 +1,7 @@
-import Game, {Card, GamePlayer} from "../models/game";
-import {updatePlayer} from "./playerService";
-import {broadcast, closeGame} from "./realtime";
-import {newToken, holdsSeat, isOwner, isLegacyGame, findSeat} from "./access";
+import Game, {Card, GamePlayer} from "../models/game.js";
+import {updatePlayer} from "./playerService.js";
+import {broadcast, closeGame} from "./realtime.js";
+import {newToken, holdsSeat, isOwner, isLegacyGame, findSeat} from "./access.js";
 
 
 // Push the new game state to everyone connected to it, including the player who
@@ -686,3 +686,5 @@ function setCard(game){
 
     return card;
 };
+// The game rules, exported for the tests
+export const rules = {newPack, setCard, playTurn, rankPlayers, getAllActivePlayers, getNextPlayer, addPlayerToGame, removePlayerFromGame};

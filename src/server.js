@@ -1,16 +1,19 @@
 import bodyParser from "body-parser";
 import express from "express";
-import routes from "./api/routes/routes";
-import path from "path";
-import config from "../config.json";
-import mongoose from "mongoose";
+import fs from "fs";
 import http from "http";
-import WebSocketServer from "websocket";
-import "@babel/polyfill";
-import {addConnection, removeConnection} from "./api/services/realtime";
+import mongoose from "mongoose";
+import path from "path";
+import {fileURLToPath} from "url";
+import {WebSocketServer} from "ws";
 import rateLimit from "express-rate-limit";
-import Game from "./api/models/game";
-import {holdsSeat} from "./api/services/access";
+import routes from "./api/routes/routes.js";
+import Game from "./api/models/game.js";
+import {addConnection, removeConnection} from "./api/services/realtime.js";
+import {holdsSeat} from "./api/services/access.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const config = JSON.parse(fs.readFileSync(path.join(__dirname, "../config.json"), "utf8"));
 
 const app = express();
 const port = process.env.PORT || 8080;
@@ -59,7 +62,8 @@ console.log("Env: " + env);
 global.config = config[env];
 
 // MONGO_URL overrides config.json, e.g. mongodb://mongo:27017 in docker-compose
-mongoose.connect((process.env.MONGO_URL || global.config.url) + "/" + global.config.dbString);
+// MONGO_DB overrides the database name (the tests use their own)
+mongoose.connect((process.env.MONGO_URL || global.config.url) + "/" + (process.env.MONGO_DB || global.config.dbString));
 
 // If the database stays unreachable, exit so Docker restarts the app with a clean connection
 let dbDownTimer = null;
@@ -102,23 +106,35 @@ mongoose.connection.once('open', function() {
     console.log("Started on port: " + port);
 });
 
-// Create the Web Socket server
-const wsServer = new WebSocketServer.server({
-    httpServer: server
-});
+// WebSocket server: /ws/<gameId>/<playerName>?k=<seat token>
+const wsServer = new WebSocketServer({noServer: true, maxPayload: 1024});
 
-// WebSocket server: /ws/<gameId>/<playerName>
-wsServer.on('request', async function(request) {
+function refuse(socket, status, text) {
 
-    const parts = request.resourceURL.pathname.split("/").filter(Boolean);
+    socket.end(`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+}
+
+server.on("upgrade", async function(request, socket, head) {
+
+    socket.on("error", () => socket.destroy());
+
+    const url = new URL(request.url, "http://localhost");
+    const parts = url.pathname.split("/").filter(Boolean);
 
     if (parts.length !== 3 || parts[0] !== "ws") {
 
-        return request.reject(404, "Unknown socket path");
+        return refuse(socket, 404, "Not Found");
     }
 
-    const gameId = parts[1];
-    const playerName = decodeURIComponent(parts[2]);
+    let gameId, playerName;
+
+    try {
+        gameId = decodeURIComponent(parts[1]);
+        playerName = decodeURIComponent(parts[2]);
+    }
+    catch (e) {
+        return refuse(socket, 400, "Bad Request");
+    }
 
     // Only someone holding the seat counts as "here" and gets live updates
     let game;
@@ -132,33 +148,65 @@ wsServer.on('request', async function(request) {
 
     if (!game) {
 
-        return request.reject(404, "No such game");
+        return refuse(socket, 404, "Not Found");
     }
 
-    if (!holdsSeat(game, playerName, request.resourceURL.query.k)) {
+    if (!holdsSeat(game, playerName, url.searchParams.get("k"))) {
 
-        return request.reject(403, "Not your seat");
+        return refuse(socket, 403, "Forbidden");
     }
 
-    const connection = request.accept(null, request.origin);
+    wsServer.handleUpgrade(request, socket, head, function(connection) {
 
-    addConnection(gameId, playerName, connection);
+        connection.isAlive = true;
 
-    console.log("Added WS client for game: " + gameId + " - " + playerName);
+        addConnection(gameId, playerName, connection);
 
-    // Clients send "ping" as a heartbeat so they can spot a dead connection quickly
-    connection.on('message', function(message) {
+        console.log("Added WS client for game: " + gameId + " - " + playerName);
 
-        if (message.type === 'utf8' && message.utf8Data === "ping") {
+        connection.on("pong", function() {
 
-            connection.sendUTF("pong");
-        }
-    });
+            connection.isAlive = true;
+        });
 
-    connection.on('close', function() {
+        // Clients send "ping" as a heartbeat so they can spot a dead connection quickly
+        connection.on("message", function(data, isBinary) {
 
-        removeConnection(gameId, playerName, connection);
+            connection.isAlive = true;
 
-        console.log("Removed WS client for game: " + gameId + " - " + playerName);
+            if (!isBinary && data.toString() === "ping") {
+
+                connection.send("pong");
+            }
+        });
+
+        connection.on("close", function() {
+
+            removeConnection(gameId, playerName, connection);
+
+            console.log("Removed WS client for game: " + gameId + " - " + playerName);
+        });
+
+        connection.on("error", function(error) {
+
+            console.error("WS error for " + gameId + " - " + playerName + ": " + error.message);
+        });
     });
 });
+
+// Server-side heartbeat: drop phones that vanished without closing (so presence stays honest)
+const sweep = setInterval(function() {
+
+    wsServer.clients.forEach(function(connection) {
+
+        if (!connection.isAlive) {
+
+            return connection.terminate();
+        }
+
+        connection.isAlive = false;
+        connection.ping();
+    });
+}, 30 * 1000);
+
+server.on("close", () => clearInterval(sweep));

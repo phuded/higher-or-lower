@@ -4,11 +4,12 @@
   "description": "",
   "main": "src/server.js",
   "scripts": {
-    "start": "yarn build:client && cross-env NODE_ENV=development nodemon --exec babel-node src/server.js",
-    "build": "yarn build:client && yarn build:server",
+    "start": "yarn build:client && cross-env NODE_ENV=development node --watch-path=src src/server.js",
+    "dev:client": "vite build --watch",
+    "build": "vite build",
     "build:client": "vite build",
-    "build:server": "babel src --out-dir dist",
-    "serve": "node dist/server.js"
+    "serve": "node src/server.js",
+    "test": "node --test test/"
   },
   "keywords": [],
   "author": "Matt Carter",
@@ -17,16 +18,10 @@
     "@tailwindcss/vite": "^4.2.4",
     "@vitejs/plugin-react": "^6.0.1",
     "cross-env": "^10.1.0",
-    "nodemon": "^3.1.14",
     "tailwindcss": "^4.2.4",
     "vite": "^8.0.10"
   },
   "dependencies": {
-    "@babel/cli": "^7.28.6",
-    "@babel/core": "^7.29.0",
-    "@babel/node": "^7.29.0",
-    "@babel/polyfill": "^7.12.1",
-    "@babel/preset-env": "^7.29.2",
     "@fontsource-variable/inter": "^5.3.2",
     "@fontsource-variable/outfit": "^5.3.1",
     "body-parser": "^2.2.2",
@@ -36,10 +31,13 @@
     "express-rate-limit": "^8",
     "lucide-react": "^1.14.0",
     "mongoose": "^9.6.0",
-    "path": "^0.12.7",
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
     "tailwind-merge": "^3.5.0",
-    "websocket": "^1.0.35"
+    "ws": "^8"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20.19"
   }
 }

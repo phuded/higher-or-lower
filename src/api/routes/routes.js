@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
-import {getPlayer, getPlayers, createPlayer, deletePlayer} from "../controllers/playerController";
-import {getGame, getGames, createGame, updateGame, deleteGame, updateGamePlayers, getInvites} from "../controllers/gameController";
+import {getPlayer, getPlayers, createPlayer, deletePlayer} from "../controllers/playerController.js";
+import {getGame, getGames, createGame, updateGame, deleteGame, updateGamePlayers, getInvites} from "../controllers/gameController.js";
 
 export default function routes(app) {
 

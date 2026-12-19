@@ -1,4 +1,4 @@
-import {getPlayers as sGetPlayers, getPlayer as sGetPlayer, createPlayer as sCreatePlayer, deletePlayer as sDeletePlayer} from "../services/playerService";
+import {getPlayers as sGetPlayers, getPlayer as sGetPlayer, createPlayer as sCreatePlayer, deletePlayer as sDeletePlayer} from "../services/playerService.js";
 
 export async function getPlayers(req, res) {
 

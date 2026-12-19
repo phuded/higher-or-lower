@@ -1,0 +1,312 @@
+import {ArrowLeft, Beer, Check, ChevronRight, GlassWater, Loader2, LogIn, Martini, Play, Plus, Spade, Trash2, UserPlus, Users, Wine} from "lucide-react";
+import {ownerToken} from "../access";
+import {Button} from "../components/button";
+import {cn} from "../lib/utils";
+import {drinkOptions, activePlayers} from "../lib/game";
+import {SetupCard, SummaryRow, Sheet, Empty, Field, PlayerName, Avatar} from "../components/ui";
+import {PlayingCard} from "../components/cards";
+
+export const drinkIcons = {
+  drink_beer_draught: Beer,
+  drink_beer_bottle: Beer,
+  drink_spirit_mixed: Martini,
+  drink_spirit_pure: GlassWater,
+  drink_wine: Wine
+};
+
+export const gameOptions = [
+  ["playAsAnyone", "Play as anyone", "Anyone can take any turn"],
+  ["betAnyCard", "Bet on any card", "Not just the risky 6 to 10"],
+  ["removeCards", "Remove played cards", "No repeats until the deck ends"],
+  ["limitBetsToOne", "Limit bets to 1", "Keep it civilised"],
+  ["wholePack", "Use the whole pack", "52 cards, a long night"]
+];
+
+export function SetupScreen(props) {
+  const {
+    view,
+    setup,
+    hasActiveGame,
+    players,
+    games,
+    loading,
+    onView,
+    onCreatePlayer,
+    onOpenPlayerList,
+    onOpenGameList,
+    onOpenGamePlayerList,
+    onSelectPlayer,
+    onChooseNewGame,
+    onChooseExistingGame,
+    onDeleteGame,
+    onSetupChange,
+    onStart,
+    onCancelMenu
+  } = props;
+
+  if (view === "newPlayer") {
+    return (
+      <Sheet title="Create player" subtitle="Pick a username up to 8 letters." onBack={() => onView("form")}>
+        <form className="grid gap-4" onSubmit={onCreatePlayer}>
+          <Field label="Username">
+            <input className="input lowercase" name="name" maxLength="8" required autoFocus autoCapitalize="none" autoComplete="off" placeholder="e.g. matt" />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="First name">
+              <input className="input" name="firstName" autoComplete="given-name" />
+            </Field>
+            <Field label="Surname">
+              <input className="input" name="surname" autoComplete="family-name" />
+            </Field>
+          </div>
+          <Button type="submit" size="lg"><Check size={18} /> Create player</Button>
+        </form>
+      </Sheet>
+    );
+  }
+
+  if (view === "players") {
+    return (
+      <Sheet title="Who's playing?" subtitle="Choose your player." onBack={() => onView("form")} loading={loading.players}>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {players.map((player) => (
+            <button
+              key={player._id}
+              className={cn("list-row", setup.playerName === player.name && "is-selected")}
+              onClick={() => { onSelectPlayer(player.name); onView("form"); }}
+            >
+              <Avatar name={player.name} />
+              <PlayerName player={player} />
+              {setup.playerName === player.name && <Check className="ml-auto text-gold" size={18} />}
+            </button>
+          ))}
+        </div>
+        {!loading.players && players.length === 0 && <Empty>No players yet. Create the first one.</Empty>}
+      </Sheet>
+    );
+  }
+
+  if (view === "games") {
+    return (
+      <Sheet title="Join a game" subtitle="Pick a table that still has cards." onBack={() => onView("form")} loading={loading.games}>
+        <div className="grid gap-2">
+          {games.map((game) => {
+            const noCards = game.cardsLeft === 0;
+            const canDelete = noCards || !game.secured || Boolean(ownerToken(game._id));
+            const active = activePlayers(game);
+            return (
+              <div key={game._id} className={cn("list-row", noCards && "opacity-50")}>
+                <button className="flex min-w-0 flex-1 items-center gap-3 text-left" disabled={noCards} onClick={() => onChooseExistingGame(game)}>
+                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-gold/15 text-gold"><Spade size={18} /></span>
+                  <span className="min-w-0">
+                    <span className={cn("block truncate font-semibold text-white", noCards && "line-through")}>{game.name}</span>
+                    <span className="block truncate text-sm text-emerald-100/60">
+                      {game.owner} · {noCards ? "finished" : `${game.cardsLeft} cards left`}{active.length ? ` · ${active.join(", ")}` : ""}
+                    </span>
+                  </span>
+                </button>
+                {canDelete && (
+                  <Button size="icon" variant="ghost" onClick={() => onDeleteGame(game._id)} aria-label={`Delete ${game.name}`}>
+                    <Trash2 size={16} />
+                  </Button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {!loading.games && games.length === 0 && <Empty>No games yet. Start a new one.</Empty>}
+      </Sheet>
+    );
+  }
+
+  if (view === "gamePlayers") {
+    const others = players.filter((player) => player.name !== setup.playerName);
+    return (
+      <Sheet title="Invite players" subtitle={`${setup.extraPlayers.length} selected`} onBack={() => onView("form")} backLabel="Done" loading={loading.players}>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {others.map((player) => {
+            const checked = setup.extraPlayers.includes(player.name);
+            return (
+              <label key={player._id} className={cn("list-row cursor-pointer", checked && "is-selected")}>
+                <input
+                  className="sr-only"
+                  type="checkbox"
+                  checked={checked}
+                  onChange={(event) => onSetupChange((state) => ({
+                    ...state,
+                    extraPlayers: event.target.checked
+                      ? [...state.extraPlayers, player.name]
+                      : state.extraPlayers.filter((name) => name !== player.name)
+                  }))}
+                />
+                <Avatar name={player.name} />
+                <PlayerName player={player} />
+                <span className={cn("check-dot ml-auto", checked && "is-checked")}>{checked && <Check size={14} strokeWidth={3} />}</span>
+              </label>
+            );
+          })}
+        </div>
+        {!loading.players && others.length === 0 && <Empty>No one else to invite yet.</Empty>}
+      </Sheet>
+    );
+  }
+
+  const isNew = setup.mode !== "existing";
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
+      <section className="grid gap-4">
+        <Hero />
+
+        <SetupCard step={1} title="Player" done={Boolean(setup.playerName)}>
+          {setup.playerName ? (
+            <div className="flex items-center gap-3">
+              <Avatar name={setup.playerName} size="lg" />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm text-emerald-100/60">Playing as</p>
+                <p className="truncate font-display text-xl font-bold text-white">{setup.playerName}</p>
+              </div>
+              <Button variant="secondary" size="sm" onClick={onOpenPlayerList}>Change</Button>
+            </div>
+          ) : (
+            <p className="text-sm text-emerald-100/70">Create a new player or pick an existing one.</p>
+          )}
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="secondary" onClick={() => onView("newPlayer")}><UserPlus size={16} /> New player</Button>
+            <Button variant="secondary" onClick={onOpenPlayerList}><Users size={16} /> Existing</Button>
+          </div>
+        </SetupCard>
+
+        <SetupCard step={2} title="Game" done={isNew || Boolean(setup.selectedGameName)}>
+          <div className="segmented">
+            <button className={cn(isNew && "is-active")} onClick={onChooseNewGame}><Plus size={16} /> New game</button>
+            <button className={cn(!isNew && "is-active")} onClick={onOpenGameList}><LogIn size={16} /> Join game</button>
+          </div>
+          {isNew ? (
+            <Field label="Table name">
+              <input
+                className="input"
+                placeholder="Optional, e.g. Friday night"
+                value={setup.gameName}
+                onChange={(event) => onSetupChange((state) => ({...state, gameName: event.target.value}))}
+              />
+            </Field>
+          ) : (
+            <button className="list-row is-selected" onClick={onOpenGameList}>
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-gold/15 text-gold"><Spade size={18} /></span>
+              <span className="min-w-0 text-left">
+                <span className="block text-sm text-emerald-100/60">Joining</span>
+                <span className="block truncate font-semibold text-white">{setup.selectedGameName || "Choose a game"}</span>
+              </span>
+              <ChevronRight className="ml-auto text-emerald-100/50" size={18} />
+            </button>
+          )}
+        </SetupCard>
+
+        {isNew && (
+          <>
+            <SetupCard step={3} title="Invite players" optional>
+              <button className="list-row" onClick={onOpenGamePlayerList}>
+                <div className="flex -space-x-2">
+                  {setup.extraPlayers.length === 0 && <span className="grid size-9 place-items-center rounded-full border border-dashed border-white/30 text-emerald-100/60"><Plus size={16} /></span>}
+                  {setup.extraPlayers.slice(0, 5).map((name) => <Avatar key={name} name={name} ring />)}
+                </div>
+                <span className="min-w-0 truncate text-left text-sm text-emerald-50">
+                  {setup.extraPlayers.length ? setup.extraPlayers.join(", ") : "Choose who's joining you"}
+                </span>
+                <ChevronRight className="ml-auto shrink-0 text-emerald-100/50" size={18} />
+              </button>
+            </SetupCard>
+
+            <SetupCard step={4} title="What are you drinking?">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+                {drinkOptions.map((option) => {
+                  const Icon = drinkIcons[option.id] || Beer;
+                  const selected = setup.drinkChoice === option.id;
+                  return (
+                    <label key={option.id} className={cn("drink-tile", selected && "is-selected")}>
+                      <input
+                        className="sr-only"
+                        type="radio"
+                        name="drink"
+                        checked={selected}
+                        onChange={() => onSetupChange((state) => ({...state, drinkChoice: option.id, drinkType: option.value}))}
+                      />
+                      <Icon size={26} strokeWidth={1.75} />
+                      <span className="font-semibold">{option.label}</span>
+                      <span className="text-xs opacity-70">by the {option.value}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </SetupCard>
+
+            <SetupCard step={5} title="House rules">
+              <div className="grid gap-2 sm:grid-cols-2">
+                {gameOptions.map(([key, label, hint]) => (
+                  <label key={key} className="toggle-row">
+                    <span className="min-w-0">
+                      <span className="block font-semibold text-white">{label}</span>
+                      <span className="block text-xs text-emerald-100/60">{hint}</span>
+                    </span>
+                    <input
+                      className="switch"
+                      type="checkbox"
+                      role="switch"
+                      checked={setup.options[key]}
+                      onChange={(event) => onSetupChange((state) => ({
+                        ...state,
+                        options: {...state.options, [key]: event.target.checked}
+                      }))}
+                    />
+                  </label>
+                ))}
+              </div>
+            </SetupCard>
+          </>
+        )}
+      </section>
+
+      <aside className="glass z-10 grid gap-4 p-5 lg:sticky lg:top-24">
+        <div className="hidden lg:block">
+          <p className="eyebrow">Ready?</p>
+          <h2 className="font-display text-2xl font-bold text-white">{isNew ? "Deal a new table" : "Take a seat"}</h2>
+        </div>
+        <dl className="hidden gap-2 text-sm lg:grid">
+          <SummaryRow label="Player" value={setup.playerName || "Not chosen"} muted={!setup.playerName} />
+          <SummaryRow label="Game" value={isNew ? (setup.gameName || "New game") : (setup.selectedGameName || "Not chosen")} muted={!isNew && !setup.selectedGameName} />
+          {isNew && <SummaryRow label="Players" value={`${setup.extraPlayers.length + (setup.playerName ? 1 : 0)}`} />}
+          {isNew && <SummaryRow label="Drinking" value={drinkOptions.find((option) => option.id === setup.drinkChoice)?.label} />}
+        </dl>
+        <Button size="lg" className="w-full" disabled={loading.game} onClick={onStart}>
+          {loading.game ? <Loader2 className="animate-spin" size={18} /> : <Play size={18} />}
+          {isNew ? "Start game" : "Join game"}
+        </Button>
+        {hasActiveGame && (
+          <Button className="w-full" variant="secondary" onClick={onCancelMenu}>
+            <ArrowLeft size={16} /> Back to current game
+          </Button>
+        )}
+      </aside>
+    </div>
+  );
+}
+
+export function Hero() {
+  return (
+    <div className="hero">
+      <div className="relative z-10 max-w-md sm:w-[calc(100%-14rem)]">
+        <p className="eyebrow">Drinking game</p>
+        <h1 className="font-display text-3xl leading-[1.05] font-extrabold text-white sm:text-4xl">
+          Guess correctly or you must <span className="text-gold">Drink!</span>
+        </h1>
+        <p className="mt-3 text-sm text-emerald-100/70 sm:text-base">Guess if the next card is higher or lower. Get it wrong and you drink for every card on the table.</p>
+      </div>
+      <div className="hero-cards" aria-hidden="true">
+        <PlayingCard card={{value: 14, suit: "spades"}} className="hero-card hero-card-1" />
+        <PlayingCard card={{value: 12, suit: "hearts"}} className="hero-card hero-card-2" />
+        <PlayingCard card={{value: 7, suit: "diamonds"}} className="hero-card hero-card-3" />
+      </div>
+    </div>
+  );
+}

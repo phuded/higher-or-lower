@@ -1,0 +1,182 @@
+// End to end: a real server, a real (local) MongoDB in its own test database, and real
+// WebSockets. Checks that moves and scores reach everyone at the table, that presence
+// follows people coming and going, that reconnecting works, and that seats are protected.
+// Skipped when no MongoDB is running on localhost:27017.
+import {test, describe, before, after} from "node:test";
+import assert from "node:assert/strict";
+import {spawn} from "node:child_process";
+import net from "node:net";
+import WebSocket from "ws";
+import mongoose from "mongoose";
+
+const PORT = 18000 + Math.floor(Math.random() * 1000);
+const BASE = `http://127.0.0.1:${PORT}`;
+const DB = `higherorlower_test_${process.pid}`;
+
+const mongoUp = await new Promise(resolve => {
+    const socket = net.connect(27017, "127.0.0.1", () => { socket.end(); resolve(true); });
+    socket.on("error", () => resolve(false));
+});
+
+let server;
+
+async function api(path, {method = "GET", body, headers = {}} = {}) {
+
+    const response = await fetch(BASE + path, {
+        method,
+        headers: {"Content-Type": "application/x-www-form-urlencoded", ...headers},
+        body: body ? new URLSearchParams(body) : undefined
+    });
+    const text = await response.text();
+    return {status: response.status, body: text ? JSON.parse(text) : null};
+}
+
+// A socket that keeps every message so tests can wait for the one they expect
+function join(gameId, player, token) {
+
+    const socket = new WebSocket(`ws://127.0.0.1:${PORT}/ws/${gameId}/${player}${token ? `?k=${token}` : ""}`);
+    socket.inbox = [];
+    socket.waiters = [];
+    socket.on("message", data => {
+        const text = data.toString();
+        const message = text === "pong" ? "pong" : JSON.parse(text);
+        socket.inbox.push(message);
+        socket.waiters = socket.waiters.filter(waiter => !waiter(message));
+    });
+    return socket;
+}
+
+function waitFor(socket, match, what) {
+
+    const found = socket.inbox.find(match);
+    if (found) return Promise.resolve(found);
+
+    return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`Timed out waiting for ${what}`)), 4000);
+        socket.waiters.push(message => {
+            if (!match(message)) return false;
+            clearTimeout(timer);
+            resolve(message);
+            return true;
+        });
+    });
+}
+
+const opened = socket => new Promise((resolve, reject) => {
+    socket.once("open", resolve);
+    socket.once("unexpected-response", (request, response) => reject(Object.assign(new Error("refused"), {status: response.statusCode})));
+    socket.once("error", reject);
+});
+
+const presence = (...names) => message => Array.isArray(message.presence) && [...message.presence].sort().join() === names.sort().join();
+
+describe("live game", {skip: !mongoUp && "MongoDB is not running on localhost:27017"}, () => {
+
+    let game, access;
+
+    before(async () => {
+
+        server = spawn(process.execPath, ["src/server.js"], {
+            env: {...process.env, PORT: String(PORT), MONGO_DB: DB, NODE_ENV: "development"},
+            stdio: ["ignore", "pipe", "pipe"]
+        });
+
+        // Wait for the server to answer
+        for (let i = 0; i < 100; i++) {
+            try {
+                if ((await fetch(BASE + "/management/health")).ok) break;
+            } catch {
+                // not up yet
+            }
+            await new Promise(resolve => setTimeout(resolve, 100));
+        }
+
+        await api("/api/players", {method: "POST", body: {name: "ana"}});
+        await api("/api/players", {method: "POST", body: {name: "ben"}});
+
+        const created = await api("/api/games", {method: "POST", body: [
+            ["name", "Live test"], ["owner", "ana"], ["players[]", "ana"], ["players[]", "ben"],
+            ["drinkType", "finger"], ["playAsAnyone", "false"], ["removeCards", "true"],
+            ["wholePack", "false"], ["betAnyCard", "true"], ["limitBetsToOne", "false"]
+        ]});
+
+        assert.equal(created.status, 200);
+        game = created.body;
+        access = created.body.access;
+    });
+
+    after(async () => {
+
+        server?.kill();
+        await mongoose.connect(`mongodb://127.0.0.1:27017/${DB}`);
+        await mongoose.connection.dropDatabase();
+        await mongoose.disconnect();
+    });
+
+    test("a socket without the seat's token is refused", async () => {
+
+        const intruder = join(game._id, "ben", "not-the-token");
+        await assert.rejects(opened(intruder), error => error.status === 403);
+    });
+
+    test("moves and scores reach everyone, and presence follows people", async () => {
+
+        const ana = join(game._id, "ana", access.seats.ana);
+        await opened(ana);
+        await waitFor(ana, presence("ana"), "ana to see herself");
+
+        const ben = join(game._id, "ben", access.seats.ben);
+        await opened(ben);
+        await waitFor(ana, presence("ana", "ben"), "ana to see ben arrive");
+
+        // ana bets 2 and plays; ben must get the new card, the count, the turn and the scores
+        const move = await api(`/api/games/${game._id}`, {
+            method: "PUT",
+            headers: {"X-Seat-Token": access.seats.ana},
+            body: {bet: "2", guess: "true", playerName: "ana", loggedInPlayerName: "ana", cardsLeft: String(game.cardsLeft)}
+        });
+        assert.equal(move.status, 200);
+
+        const update = await waitFor(ben, message => message.game?.cardsLeft === game.cardsLeft - 1, "ben to get ana's move");
+        const anaStats = update.game.players.find(player => player.name === "ana").stats;
+
+        assert.equal(update.game.currentPlayerName, "ben");
+        assert.deepEqual(update.game.currentCard, move.body.currentCard);
+        assert.equal(anaStats.guesses.length, 1);
+        assert.equal(update.game.fingersToDrink, move.body.fingersToDrink);
+        assert.ok(!JSON.stringify(update).includes(access.owner), "no tokens in live updates");
+
+        // The mover gets it too, so a second device of theirs stays in step
+        await waitFor(ana, message => message.game?.cardsLeft === game.cardsLeft - 1, "ana to get her own move");
+
+        // ben's phone drops; ana sees him go, then come back when he reconnects
+        ben.terminate();
+        await waitFor(ana, presence("ana"), "ana to see ben leave");
+
+        const benAgain = join(game._id, "ben", access.seats.ben);
+        await opened(benAgain);
+        await waitFor(ana, message => presence("ana", "ben")(message) && ana.inbox.indexOf(message) > ana.inbox.findIndex(presence("ana")), "ana to see ben return");
+
+        // Heartbeat
+        benAgain.send("ping");
+        await waitFor(benAgain, message => message === "pong", "pong");
+
+        // ben plays from his reconnected socket; ana gets it
+        const second = await api(`/api/games/${game._id}`, {
+            method: "PUT",
+            headers: {"X-Seat-Token": access.seats.ben},
+            body: {bet: "0", guess: "false", playerName: "ben", loggedInPlayerName: "ben", cardsLeft: String(game.cardsLeft - 1)}
+        });
+        assert.equal(second.status, 200);
+        await waitFor(ana, message => message.game?.cardsLeft === game.cardsLeft - 2 && message.game.currentPlayerName === "ana", "ana to get ben's move");
+
+        // Deleting the game tells everyone and closes their sockets
+        const closed = new Promise(resolve => ana.once("close", resolve));
+        const deleted = await api(`/api/games/${game._id}`, {method: "DELETE", headers: {"X-Owner-Token": access.owner}});
+        assert.equal(deleted.status, 200);
+        await waitFor(ana, message => message.deleted === true, "ana to hear the game was deleted");
+        await closed;
+
+        benAgain.terminate();
+    });
+});

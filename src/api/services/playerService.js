@@ -1,5 +1,5 @@
-import {isAdmin} from "./access";
-import Player from "../models/player";
+import {isAdmin} from "./access.js";
+import Player from "../models/player.js";
 
 export async function getPlayers(req, res) {
 

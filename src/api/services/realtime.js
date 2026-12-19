@@ -96,12 +96,12 @@ function broadcastPresence(gameId) {
 
 function send(connection, message) {
 
-    if (!connection.connected) {
+    if (connection.readyState !== 1) { // 1 = OPEN
         return;
     }
 
     try {
-        connection.sendUTF(typeof message === "string" ? message : JSON.stringify(message));
+        connection.send(typeof message === "string" ? message : JSON.stringify(message));
     }
     catch (e) {
         console.log("WS send failed: " + e.message);

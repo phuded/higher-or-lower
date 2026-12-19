@@ -1,0 +1,196 @@
+import {useLayoutEffect, useRef, useState} from "react";
+import {ArrowDown, ArrowUp, Coins, Copy, Crown, Layers, LayoutGrid, ListOrdered, LogOut, Share2} from "lucide-react";
+import {Button} from "../components/button";
+import {cn} from "../lib/utils";
+import {activePlayers} from "../lib/game";
+import {ConnectionPill, PresenceDot, TablePill, InfoTile, ProgressBar, Avatar} from "../components/ui";
+import {ResultBadge, DeckStack, CardLane} from "../components/cards";
+
+export function GameScreen({game, players, loggedInPlayer, online, recentlyJoined, connection, onCopyInvite, currentBet, maxBet, canPlay, canBet, cardAnimation, cardLane, onBet, onPlay, onBack, onLeave, onShowScores}) {
+  const displayStatus = cardAnimation ? (cardAnimation.revealing ? cardAnimation.status : undefined) : game.status;
+  const gameOver = game.cardsLeft === 0;
+  const isMyTurn = game.currentPlayerName === loggedInPlayer;
+  const waiting = !gameOver && !canPlay && !cardAnimation;
+  const cardsPlayed = players.reduce((total, player) => total + (player.stats?.guesses?.length || 0), 0);
+  const totalCards = cardsPlayed + (game.cardsLeft || 0);
+  const leader = players[0];
+  const isOnline = (name) => name === loggedInPlayer || online.includes(name);
+  const currentAway = !gameOver && !isMyTurn && connection === "live" && !isOnline(game.currentPlayerName);
+  const activePlayers = players.filter((player) => player.active);
+  const onlineCount = activePlayers.filter((player) => isOnline(player.name)).length;
+  const cardAreaRef = useRef(null);
+  const fit = useFitCards(cardAreaRef);
+
+  return (
+    <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-6">
+      <div className={cn("felt", displayStatus === true && "is-win", displayStatus === false && "is-lose")}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="eyebrow">{game.name}</p>
+            <h1 className="truncate font-display text-2xl font-extrabold text-white sm:text-3xl">
+              {gameOver ? "Game over" : isMyTurn ? "Your turn" : `${game.currentPlayerName}'s turn`}
+            </h1>
+            <p className="felt-sub mt-1 text-sm text-emerald-100/70">
+              {gameOver
+                ? leader ? `${leader.name} takes the crown.` : "That's the deck."
+                : waiting
+                  ? currentAway ? `${game.currentPlayerName} isn't at the table right now.` : `Waiting for ${game.currentPlayerName}…`
+                  : "Is the next card higher or lower?"}
+            </p>
+            {waiting && currentAway && (
+              <button className="felt-sub mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-gold hover:underline" onClick={() => onCopyInvite(game.currentPlayerName)}>
+                <Share2 size={14} /> Copy {game.currentPlayerName}'s link to send them
+              </button>
+            )}
+          </div>
+          <div className="felt-status flex shrink-0 flex-col items-end gap-2">
+            <ConnectionPill status={connection} />
+            <div className="flex gap-2">
+              <TablePill icon={<Layers size={14} />} label={gameOver ? "No cards" : `${game.cardsLeft} left`} />
+              <TablePill icon={<Coins size={14} />} label={`Pot ${game.bet}`} highlight={game.bet > 0} />
+            </div>
+          </div>
+        </div>
+
+        <div className="felt-strip mt-4 flex items-center gap-2 lg:hidden">
+          <div className="flex -space-x-2">
+            {activePlayers.map((player) => (
+              <span key={player.name} className={cn("relative rounded-full", recentlyJoined.includes(player.name) && "join-pop")}>
+                <Avatar name={player.name} size="sm" ring />
+                <PresenceDot online={isOnline(player.name)} turn={!gameOver && player.name === game.currentPlayerName} />
+              </span>
+            ))}
+          </div>
+          <span className="text-xs text-emerald-100/70">{onlineCount} of {activePlayers.length} here</span>
+        </div>
+
+        <div ref={cardAreaRef} className="felt-cards" style={fit.width ? {"--fit-card-width": `${fit.width}px`} : undefined}>
+          <ResultBadge status={displayStatus} />
+          {gameOver ? (
+            <div className="grid place-items-center gap-4 text-center">
+              <div className="grid size-24 place-items-center rounded-full bg-gold/15 text-gold"><Crown size={48} /></div>
+              <Button variant="secondary" onClick={onShowScores}><ListOrdered size={16} /> See final scores</Button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-[calc(var(--fit-card-width,8rem)*0.18)]">
+              {fit.showDeck && <DeckStack count={game.cardsLeft} />}
+              <CardLane game={game} cardLane={cardLane} cardAnimation={cardAnimation} />
+            </div>
+          )}
+        </div>
+
+        {!gameOver && (
+          <div className="felt-controls">
+            <div className={cn("bet-row", !canBet && "is-disabled")}>
+              <span className="text-sm font-semibold text-emerald-50">
+                {canBet ? <>Raise the stakes <span className="text-emerald-100/60">· +{currentBet}</span></> : "Bets open on 6 to 10"}
+              </span>
+              <div className="flex gap-1.5 sm:gap-2">
+                {Array.from({length: maxBet + 1}, (_, value) => (
+                  <button
+                    key={value}
+                    className={cn("chip", `chip-${value}`, currentBet === value && "is-active")}
+                    disabled={!canBet}
+                    onClick={() => onBet(value)}
+                    aria-pressed={currentBet === value}
+                    aria-label={`Bet ${value}`}
+                  >
+                    {value}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <button className="guess-btn guess-higher" disabled={!canPlay} onClick={() => onPlay(true)}>
+                <ArrowUp size={28} strokeWidth={2.5} />
+                <span>Higher</span>
+              </button>
+              <button className="guess-btn guess-lower" disabled={!canPlay} onClick={() => onPlay(false)}>
+                <ArrowDown size={28} strokeWidth={2.5} />
+                <span>Lower</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <aside className="grid content-start gap-4">
+        <div className="glass p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="font-display text-lg font-bold text-white">Table</h2>
+            <span className="text-xs text-emerald-100/60">{onlineCount} of {activePlayers.length} here</span>
+          </div>
+          <ul className="grid gap-1.5">
+            {players.map((player, index) => {
+              const stats = player.stats || {};
+              const isTurn = !gameOver && player.name === game.currentPlayerName;
+              return (
+                <li key={player.name} className={cn("seat", isTurn && "is-turn", recentlyJoined.includes(player.name) && "is-new", !player.active && "opacity-40")}>
+                  <span className="w-5 text-center text-xs font-bold text-emerald-100/50">{index + 1}</span>
+                  <span className="relative">
+                    <Avatar name={player.name} size="sm" />
+                    {player.active && <PresenceDot online={isOnline(player.name)} />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1.5 truncate font-semibold text-white">
+                      {player.name}
+                      {player.name === loggedInPlayer && <span className="text-xs font-medium text-emerald-100/50">you</span>}
+                      {gameOver && index === 0 && <Crown size={14} className="text-gold" />}
+                    </span>
+                    <span className="block text-xs text-emerald-100/60">
+                      {!player.active ? "left the game" : recentlyJoined.includes(player.name) ? <span className="font-semibold text-emerald-300">just joined</span> : isOnline(player.name) ? "here" : "away"}
+                      {" · "}{stats.numCorrectGuesses || 0} right · {stats.fingersDrank || 0} {game.drinkType}{stats.fingersDrank === 1 ? "" : "s"}
+                    </span>
+                  </span>
+                  {isTurn && <span className="turn-dot" aria-label="Current turn" />}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+
+        <div className="glass grid gap-3 p-4">
+          <ProgressBar value={totalCards ? 1 - (game.cardsLeft || 0) / totalCards : 1} label={`${game.cardsLeft} cards to go`} />
+          <div className="grid grid-cols-2 gap-2 text-sm">
+            <InfoTile label="Drinking" value={`${game.drinkType}s`} />
+            <InfoTile label="Max bet" value={maxBet} />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="secondary" onClick={onBack}><LayoutGrid size={16} /> Menu</Button>
+          <Button variant="destructive" onClick={onLeave}><LogOut size={16} /> Leave</Button>
+        </div>
+      </aside>
+    </section>
+  );
+}
+
+// Size the cards from the space the table actually has left, in both directions,
+// so the card area always fits the screen (phone, iPad, laptop, portrait or landscape).
+export function useFitCards(ref) {
+  const [fit, setFit] = useState({width: null, showDeck: false});
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return undefined;
+    const measure = () => {
+      const {width, height} = element.getBoundingClientRect();
+      if (!width || !height) return;
+      const showDeck = width >= 520;
+      // Two cards side by side (previous + current), plus the deck when there's room.
+      const byWidth = width / (showDeck ? 3.3 : 2.4);
+      // Cards are 5:7; keep room for the bounce when a new card lands.
+      const byHeight = (height - 20) / 1.4;
+      const next = Math.round(Math.max(56, Math.min(byWidth, byHeight, 210)));
+      setFit((current) => (current.width === next && current.showDeck === showDeck ? current : {width: next, showDeck}));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref]);
+
+  return fit;
+}

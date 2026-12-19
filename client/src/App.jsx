@@ -1,0 +1,619 @@
+import {useCallback, useEffect, useMemo, useRef, useState} from "react";
+import {ListOrdered, Play, Spade, Trophy} from "lucide-react";
+import {accessHeaders, inviteLink, saveAccess, seatToken, takeInviteToken} from "./access";
+import {cn} from "./lib/utils";
+import {useLiveGame} from "./live";
+import {api, formBody} from "./lib/api";
+import {WRONG_CARD_PAUSE_MS, initialSetup, gameLabel, guessCount, isNewerGame, sameCard, drinkText, preload, setCookie, getCookie} from "./lib/game";
+import {Avatar, Logo, TabButton, Toast} from "./components/ui";
+import {DrinkDialog} from "./components/DrinkDialog";
+import {SetupScreen} from "./screens/SetupScreen";
+import {GameScreen} from "./screens/GameScreen";
+import {ScoresScreen} from "./screens/ScoresScreen";
+import {DrinkersScreen} from "./screens/DrinkersScreen";
+
+export function App() {
+  const [activeTab, setActiveTab] = useState("game");
+  const [setupView, setSetupView] = useState("form");
+  const [setup, setSetup] = useState(initialSetup);
+  const [game, setGame] = useState(null);
+  const [showMenu, setShowMenu] = useState(false);
+  const [loggedInPlayer, setLoggedInPlayer] = useState("");
+  const [currentBet, setCurrentBet] = useState(0);
+  const [cardAnimation, setCardAnimation] = useState(null);
+  const [cardLane, setCardLane] = useState({left: null, current: null});
+  const [players, setPlayers] = useState([]);
+  const [games, setGames] = useState([]);
+  const [drinkers, setDrinkers] = useState({players: [], total: 0, start: 0, orderBy: "maxFingers", dir: "desc"});
+  const [selectedStatsPlayer, setSelectedStatsPlayer] = useState(null);
+  const [loading, setLoading] = useState({players: false, games: false, drinkers: false, game: false});
+  const [notice, setNotice] = useState(null);
+  const [drinkDialog, setDrinkDialog] = useState(null);
+  const [online, setOnline] = useState([]);
+  const [recentlyJoined, setRecentlyJoined] = useState([]);
+  const animationTimersRef = useRef([]);
+  const gameRef = useRef(null);
+  const meRef = useRef("");
+  const latestUpdateRef = useRef(null);
+  const onlineRef = useRef(null);
+  const noticeIdRef = useRef(0);
+  const turnInFlightRef = useRef(false);
+  const heldUpdateRef = useRef(null);
+
+  const currentCard = game?.currentCard;
+  const currentPlayer = game?.currentPlayerName;
+  const isGameActive = Boolean(game);
+  const gameOver = game?.cardsLeft === 0;
+  // In secured games you can only play from a device that holds your seat
+  const hasSeat = Boolean(game) && (!game.secured || Boolean(seatToken(game._id, loggedInPlayer)));
+  const canPlay = isGameActive && !gameOver && !cardAnimation && hasSeat && (game.playAsAnyone || currentPlayer === loggedInPlayer);
+  const canBet = canPlay && (game.betAnyCard || (currentCard?.value > 5 && currentCard?.value < 11));
+  const maxBet = game?.limitBetsToOne ? 1 : 4;
+
+  const sortedGamePlayers = useMemo(() => {
+    return [...(game?.players || [])].sort((a, b) => (a.rank || 999) - (b.rank || 999));
+  }, [game]);
+
+  const showNotice = useCallback((message, tone = "default", duration = 2600) => {
+    const id = ++noticeIdRef.current;
+    setNotice({id, message, tone});
+    window.setTimeout(() => setNotice((current) => (current?.id === id ? null : current)), duration);
+  }, []);
+
+  useEffect(() => {
+    gameRef.current = game;
+  }, [game]);
+
+  // Apply a game state pushed by the server or fetched on reconnect. Older states are ignored,
+  // so a late or repeated message can never roll the table back.
+  const applyRemoteGame = useCallback((next) => {
+    // While our own move is in flight, hold updates so the next card isn't revealed before it flips
+    if (turnInFlightRef.current) {
+      if (isNewerGame(next, heldUpdateRef.current?.updatedAt)) heldUpdateRef.current = next;
+      return;
+    }
+    if (!isNewerGame(next, latestUpdateRef.current)) return;
+    latestUpdateRef.current = next.updatedAt || latestUpdateRef.current;
+    const previous = gameRef.current;
+    const me = meRef.current;
+
+    setGame(next);
+    gameRef.current = next;
+    setCurrentBet(0);
+    setCardLane((lane) => {
+      if (!next.currentCard) return {left: null, current: null};
+      if (!lane.current || sameCard(lane.current, next.currentCard)) {
+        return {...lane, current: next.currentCard};
+      }
+      return {left: lane.current, current: next.currentCard};
+    });
+
+    const turnTaken = previous && guessCount(next) > guessCount(previous);
+    if (turnTaken && next.status === false && next.fingersToDrink > 0) {
+      showNotice(`${previous.currentPlayerName} drinks ${drinkText(next.fingersToDrink, next.drinkType)}.`, "default", 3500);
+    } else if (turnTaken && next.cardsLeft > 0 && next.currentPlayerName === me && previous.currentPlayerName !== me) {
+      showNotice("Your turn!", "turn", 3000);
+      navigator.vibrate?.(120);
+    }
+  }, [showNotice]);
+
+  const markJoined = useCallback((names) => {
+    if (!names.length) return;
+    setRecentlyJoined((list) => [...new Set([...list, ...names])]);
+    window.setTimeout(() => setRecentlyJoined((list) => list.filter((name) => !names.includes(name))), 6000);
+  }, []);
+
+  const exitGame = useCallback(() => {
+    live.disconnect();
+    setGame(null);
+    gameRef.current = null;
+    latestUpdateRef.current = null;
+    onlineRef.current = null;
+    setOnline([]);
+    setCardLane({left: null, current: null});
+    setShowMenu(false);
+    setCurrentBet(0);
+    setSetup((state) => ({...state, mode: "new", selectedGameId: "", selectedGameName: ""}));
+    history.replaceState({}, "", "/");
+  // live is stable enough: connect/disconnect are memoised callbacks
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleLiveMessage = useCallback((data) => {
+    const me = meRef.current;
+    if (data.deleted) {
+      exitGame();
+      showNotice("This game was deleted.", "error", 4000);
+      return;
+    }
+    if (data.presence) {
+      const before = onlineRef.current;
+      onlineRef.current = data.presence;
+      setOnline(data.presence);
+      // The first list after connecting is just who's already here: only announce arrivals after that
+      if (before) {
+        const arrived = data.presence.filter((name) => name !== me && !before.includes(name));
+        if (arrived.length) {
+          showNotice(`${arrived.join(", ")} ${arrived.length === 1 ? "is" : "are"} at the table.`, "join");
+          markJoined(arrived);
+        }
+      }
+    }
+    if (data.playerUpdates) {
+      const added = (data.playerUpdates.added || []).filter((name) => name !== me);
+      const removed = (data.playerUpdates.removed || []).filter((name) => name !== me);
+      if (added.length) {
+        showNotice(`${added.join(", ")} joined the game.`, "join", 3500);
+        markJoined(added);
+      }
+      removed.forEach((name) => showNotice(`${name} left the game.`));
+    }
+    if (data.game) {
+      applyRemoteGame(data.game);
+    }
+  }, [applyRemoteGame, exitGame, markJoined, showNotice]);
+
+  // After a dropped connection, fetch the game so turns missed while offline show up
+  const resync = useCallback(async () => {
+    const current = gameRef.current;
+    if (!current) return;
+    try {
+      applyRemoteGame(await api(`/api/games/${current._id}`));
+    } catch (error) {
+      if (error.status === 404) {
+        exitGame();
+        showNotice("This game has ended.", "error", 4000);
+      }
+    }
+  }, [applyRemoteGame, exitGame, showNotice]);
+
+  const live = useLiveGame({onMessage: handleLiveMessage, onReconnected: resync});
+
+  const loadPlayers = useCallback(async () => {
+    setLoading((state) => ({...state, players: true}));
+    try {
+      const data = await api("/api/players");
+      setPlayers(data.players || []);
+    } finally {
+      setLoading((state) => ({...state, players: false}));
+    }
+  }, []);
+
+  const loadGames = useCallback(async () => {
+    setLoading((state) => ({...state, games: true}));
+    try {
+      const data = await api("/api/games?order-by=_id&dir=asc");
+      setGames(data.games || []);
+    } finally {
+      setLoading((state) => ({...state, games: false}));
+    }
+  }, []);
+
+  const loadDrinkers = useCallback(async (next = {}) => {
+    const state = {...drinkers, ...next};
+    setLoading((value) => ({...value, drinkers: true}));
+    try {
+      const data = await api(`/api/players?order-by=${state.orderBy}&dir=${state.dir}&num=15&start=${state.start}`);
+      setDrinkers({...state, players: data.players || [], total: data.total || 0});
+    } finally {
+      setLoading((value) => ({...value, drinkers: false}));
+    }
+  }, [drinkers]);
+
+  useEffect(() => {
+    preload(["/images/drink1.jpg", "/images/drink2.jpg", "/images/drink3.jpg", "/images/drink4.jpg", "/images/drink5.jpg", "/images/drink6.jpg"]);
+    const storedPlayer = getCookie("user");
+    if (storedPlayer) {
+      setSetup((state) => ({...state, playerName: storedPlayer}));
+    }
+
+    const parts = window.location.pathname.split("/").filter(Boolean);
+    if (parts.length === 1 || parts.length === 2) {
+      const [gameId, pathPlayer] = parts;
+      const playerName = pathPlayer || storedPlayer;
+      if (playerName) {
+        takeInviteToken(gameId, playerName.toLowerCase());
+        void resumeGame(gameId, playerName);
+      } else {
+        history.replaceState({}, "", "/");
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === "drinkers" && drinkers.players.length === 0 && !loading.drinkers) {
+      void loadDrinkers({start: 0, orderBy: "maxFingers", dir: "desc"});
+    }
+  }, [activeTab, drinkers.players.length, loadDrinkers, loading.drinkers]);
+
+  useEffect(() => {
+    return () => {
+      animationTimersRef.current.forEach(window.clearTimeout);
+    };
+  }, []);
+
+  async function resumeGame(gameId, playerName) {
+    try {
+      const [loadedGame] = await Promise.all([
+        api(`/api/games/${gameId}`),
+        api(`/api/players/${playerName.toLowerCase()}`)
+      ]);
+      setSetup((state) => ({
+        ...state,
+        playerName: playerName.toLowerCase(),
+        selectedGameId: gameId,
+        selectedGameName: gameLabel(loadedGame),
+        mode: "existing"
+      }));
+      await joinGame(gameId, playerName.toLowerCase());
+    } catch {
+      history.replaceState({}, "", "/");
+    }
+  }
+
+  function openPlayerList() {
+    setSetupView("players");
+    void loadPlayers();
+  }
+
+  function openGamePlayerList() {
+    setSetupView("gamePlayers");
+    void loadPlayers();
+  }
+
+  function openGameList() {
+    setSetupView("games");
+    void loadGames();
+  }
+
+  async function createPlayer(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const name = String(form.get("name") || "").trim().toLowerCase();
+    if (!name || name.includes("player ")) {
+      showNotice("Choose a valid username.", "error");
+      return;
+    }
+
+    try {
+      const player = await api("/api/players", {
+        method: "POST",
+        body: formBody({
+          name,
+          firstName: form.get("firstName"),
+          surname: form.get("surname")
+        })
+      });
+      selectPlayer(player.name);
+      setSetupView("form");
+      showNotice(`${player.name} created.`, "success");
+    } catch {
+      showNotice("That username is already in use or invalid.", "error");
+    }
+  }
+
+  function selectPlayer(name) {
+    setCookie(name);
+    setSetup((state) => ({...state, playerName: name, extraPlayers: []}));
+  }
+
+  function chooseNewGame() {
+    setSetup((state) => ({
+      ...state,
+      mode: "new",
+      selectedGameId: "",
+      selectedGameName: "",
+      gameName: ""
+    }));
+  }
+
+  function chooseExistingGame(gameToJoin) {
+    setSetup((state) => ({
+      ...state,
+      mode: "existing",
+      selectedGameId: gameToJoin._id,
+      selectedGameName: gameLabel(gameToJoin),
+      extraPlayers: []
+    }));
+    setSetupView("form");
+  }
+
+  async function startGame() {
+    if (!setup.playerName) {
+      showNotice("Select or create a player first.", "error");
+      return;
+    }
+
+    setLoading((state) => ({...state, game: true}));
+    try {
+      if (setup.mode !== "existing") {
+        const name = setup.gameName.trim() || new Date().toLocaleString([], {dateStyle: "short", timeStyle: "short"});
+        const createdGame = await api("/api/games", {
+          method: "POST",
+          body: formBody({
+            name: name.replace(/'/g, ""),
+            owner: setup.playerName,
+            players: [setup.playerName, ...setup.extraPlayers],
+            drinkType: setup.drinkType,
+            playAsAnyone: setup.options.playAsAnyone,
+            removeCards: setup.options.removeCards,
+            wholePack: setup.options.wholePack,
+            betAnyCard: setup.options.betAnyCard,
+            limitBetsToOne: setup.options.limitBetsToOne
+          })
+        });
+        saveAccess(createdGame._id, createdGame.access);
+        enterGame(createdGame, setup.playerName);
+      } else if (setup.selectedGameId) {
+        await joinGame(setup.selectedGameId, setup.playerName);
+      } else {
+        showNotice("Create or select a game first.", "error");
+      }
+    } finally {
+      setLoading((state) => ({...state, game: false}));
+    }
+  }
+
+  async function joinGame(gameId, playerName) {
+    let joinedGame;
+    try {
+      joinedGame = await api(`/api/games/${gameId}/players`, {
+        method: "PUT",
+        headers: accessHeaders(gameId, playerName),
+        body: formBody({players: [playerName]})
+      });
+      saveAccess(gameId, joinedGame.access);
+    } catch (error) {
+      if (error.status !== 409) throw error;
+      // Someone is already sitting in this seat on another device: watch, but don't play
+      joinedGame = await api(`/api/games/${gameId}`);
+      showNotice(`${playerName} is already playing on another device. Ask ${joinedGame.owner} for your invite link.`, "error", 6000);
+    }
+
+    enterGame(joinedGame, playerName);
+  }
+
+  function enterGame(nextGame, playerName) {
+    meRef.current = playerName;
+    gameRef.current = nextGame;
+    latestUpdateRef.current = nextGame.updatedAt || null;
+    onlineRef.current = null;
+    setOnline([]);
+    setGame(nextGame);
+    setCardLane({left: null, current: nextGame.currentCard || null});
+    setShowMenu(false);
+    setLoggedInPlayer(playerName);
+    setCurrentBet(0);
+    setSelectedStatsPlayer(null);
+    // Watchers without a seat get no live feed (the server would refuse it); they can refresh
+    if (!nextGame.secured || seatToken(nextGame._id, playerName)) {
+      live.connect(nextGame._id, playerName, seatToken(nextGame._id, playerName));
+    } else {
+      live.disconnect();
+    }
+    history.replaceState({}, "", `/${nextGame._id}/${playerName}/`);
+    setActiveTab("game");
+  }
+
+  async function playTurn(guess) {
+    if (!game) return;
+    const previousPlayer = game.currentPlayerName;
+    const previousCard = game.currentCard;
+    const previousLeftCard = cardLane.current && sameCard(cardLane.current, previousCard) ? cardLane.left : null;
+    let nextGame;
+    turnInFlightRef.current = true;
+    heldUpdateRef.current = null;
+    try {
+      nextGame = await api(`/api/games/${game._id}`, {
+        method: "PUT",
+        headers: accessHeaders(game._id, loggedInPlayer),
+        body: formBody({
+          bet: currentBet,
+          guess,
+          playerName: game.currentPlayerName,
+          loggedInPlayerName: loggedInPlayer,
+          cardsLeft: game.cardsLeft
+        })
+      });
+    } catch (error) {
+      // Usually someone else moved first or the connection blipped: catch up and try again
+      turnInFlightRef.current = false;
+      showNotice(error.status === 409 ? "Someone else just played. Catching up…" : "That move didn't go through. Catching up…", "error");
+      void resync();
+      return;
+    }
+    // Our own move: ignore the copy of it the server also pushes to this device
+    latestUpdateRef.current = nextGame.updatedAt || latestUpdateRef.current;
+
+    setCardAnimation({left: previousLeftCard, from: previousCard, to: nextGame.currentCard, status: nextGame.status, revealing: false});
+    setCurrentBet(0);
+
+    queueAnimationTimer(() => {
+      setCardAnimation((animation) => animation ? {...animation, revealing: true} : animation);
+    }, 1800);
+
+    queueAnimationTimer(() => {
+      // Someone may already have played the next turn while the card was flipping
+      if (!isNewerGame(gameRef.current, nextGame.updatedAt)) {
+        setGame(nextGame);
+        gameRef.current = nextGame;
+        setCardLane({left: previousCard, current: nextGame.currentCard});
+      }
+      setCardAnimation(null);
+      turnInFlightRef.current = false;
+      // Apply anything that arrived during the flip and is newer than our move
+      const held = heldUpdateRef.current;
+      heldUpdateRef.current = null;
+      if (held) applyRemoteGame(held);
+
+      if (nextGame.status === false) {
+        // Leave the wrong card on screen before the drink pop-up covers it
+        queueAnimationTimer(() => {
+          setDrinkDialog({
+            playerName: previousPlayer,
+            amount: nextGame.fingersToDrink,
+            type: nextGame.drinkType,
+            image: `/images/drink${Math.floor(Math.random() * 6) + 1}.jpg`
+          });
+        }, WRONG_CARD_PAUSE_MS);
+      }
+    }, 1800);
+  }
+
+  function queueAnimationTimer(callback, delay) {
+    const timer = window.setTimeout(() => {
+      animationTimersRef.current = animationTimersRef.current.filter((item) => item !== timer);
+      callback();
+    }, delay);
+    animationTimersRef.current.push(timer);
+  }
+
+  async function leaveGame() {
+    if (!game || !loggedInPlayer) return;
+    await api(`/api/games/${game._id}/players`, {
+      method: "PUT",
+      headers: accessHeaders(game._id, loggedInPlayer),
+      body: formBody({playersToRemove: [loggedInPlayer]})
+    });
+    exitGame();
+  }
+
+  async function deleteGame(gameId) {
+    try {
+      await api(`/api/games/${gameId}`, {method: "DELETE", headers: accessHeaders(gameId)});
+    } catch (error) {
+      showNotice(error.status === 403 ? "Only the game's creator can delete a game in progress." : "Couldn't delete that game.", "error");
+    }
+    await loadGames();
+  }
+
+  async function copyText(text, label) {
+    await navigator.clipboard.writeText(text);
+    showNotice(`${label} copied.`, "success");
+  }
+
+  const copyBase = window.location.href.split("/").slice(0, -2).join("/");
+  const joinLinks = sortedGamePlayers
+    .filter((player) => player.name !== loggedInPlayer)
+    .map((player) => `${player.name}: ${inviteLink(copyBase, game?._id, player.name)}`)
+    .join("\n");
+
+  const tabs = [
+    {id: "game", label: "Play", icon: <Spade size={18} />},
+    {id: "scores", label: "Scores", icon: <ListOrdered size={18} />},
+    {id: "drinkers", label: "Leaders", icon: <Trophy size={18} />}
+  ];
+
+  return (
+    <div className="app-shell">
+      <header className="app-header">
+        <div className="app-header-inner mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+          <button className="flex items-center gap-3 text-left" onClick={() => setActiveTab("game")}>
+            <Logo />
+            <span className="leading-tight">
+              <span className="block font-display text-lg font-bold tracking-tight text-white sm:text-xl">Higher <span className="text-gold">or</span> Lower</span>
+              <span className="app-subtitle hidden text-xs font-medium text-emerald-100/60 sm:block">The card game for serious drinkers - by Matt Carter</span>
+            </span>
+          </button>
+          <nav className="app-tabs hidden rounded-full border border-white/10 bg-black/20 p-1 md:flex">
+            {tabs.map((tab) => (
+              <TabButton key={tab.id} active={activeTab === tab.id} onClick={() => setActiveTab(tab.id)} icon={tab.icon}>{tab.label}</TabButton>
+            ))}
+          </nav>
+          {game && (
+            <div className="hidden items-center gap-2 rounded-full border border-white/10 bg-black/20 py-1 pr-3 pl-1 text-sm text-emerald-50 sm:flex">
+              <Avatar name={loggedInPlayer} size="sm" />
+              <span className="font-semibold">{loggedInPlayer}</span>
+            </div>
+          )}
+        </div>
+      </header>
+
+      <main className="app-main mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-28 sm:px-6 sm:pt-6 md:pb-10">
+        {activeTab === "game" && (
+          game && !showMenu ? (
+            <GameScreen
+              game={game}
+              players={sortedGamePlayers}
+              loggedInPlayer={loggedInPlayer}
+              online={online}
+              recentlyJoined={recentlyJoined}
+              connection={live.status}
+              onCopyInvite={(name) => copyText(inviteLink(copyBase, game._id, name), `${name}'s invite link`)}
+              currentBet={currentBet}
+              maxBet={maxBet}
+              canPlay={canPlay}
+              canBet={canBet}
+              cardAnimation={cardAnimation}
+              cardLane={cardLane}
+              onBet={setCurrentBet}
+              onPlay={playTurn}
+              onBack={() => setShowMenu(true)}
+              onLeave={leaveGame}
+              onShowScores={() => setActiveTab("scores")}
+            />
+          ) : (
+            <SetupScreen
+              view={setupView}
+              hasActiveGame={Boolean(game)}
+              setup={setup}
+              players={players}
+              games={games}
+              loading={loading}
+              onView={setSetupView}
+              onCreatePlayer={createPlayer}
+              onOpenPlayerList={openPlayerList}
+              onOpenGameList={openGameList}
+              onOpenGamePlayerList={openGamePlayerList}
+              onSelectPlayer={selectPlayer}
+              onChooseNewGame={chooseNewGame}
+              onChooseExistingGame={chooseExistingGame}
+              onDeleteGame={deleteGame}
+              onSetupChange={setSetup}
+              onStart={startGame}
+              onCancelMenu={() => setShowMenu(false)}
+            />
+          )
+        )}
+
+        {activeTab === "scores" && (
+          <ScoresScreen
+            game={game}
+            players={sortedGamePlayers}
+            selectedPlayer={selectedStatsPlayer}
+            onSelectPlayer={setSelectedStatsPlayer}
+            onCopyLinks={() => copyText(joinLinks, "Joining links")}
+            onCopyPlayer={(name) => copyText(inviteLink(copyBase, game?._id, name), `${name} joining link`)}
+            onPlay={() => setActiveTab("game")}
+          />
+        )}
+
+        {activeTab === "drinkers" && (
+          <DrinkersScreen
+            state={drinkers}
+            loading={loading.drinkers}
+            onSort={(orderBy, dir) => loadDrinkers({orderBy, dir, start: 0})}
+            onPage={(direction) => loadDrinkers({start: Math.max(0, drinkers.start + direction * 15)})}
+            onReload={() => loadDrinkers()}
+          />
+        )}
+      </main>
+
+      <nav className="bottom-nav">
+        {tabs.map((tab) => (
+          <button key={tab.id} className={cn("bottom-nav-item", activeTab === tab.id && "is-active")} onClick={() => setActiveTab(tab.id)}>
+            {tab.icon}
+            <span>{tab.label}</span>
+          </button>
+        ))}
+      </nav>
+
+      {notice && <Toast notice={notice} />}
+      {drinkDialog && <DrinkDialog details={drinkDialog} onClose={() => setDrinkDialog(null)} />}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Setup                                                               */
+/* ------------------------------------------------------------------ */

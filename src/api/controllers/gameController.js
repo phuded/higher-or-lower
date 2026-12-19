@@ -1,5 +1,5 @@
-import {getGames as sGetGames, getGame as sGetGame, createGame as sCreateGame, updateGame as sUpdateGame, updateGamePlayers as sUpdateGamePlayers, deleteGame as sDeleteGame, getInvites as sGetInvites} from "../services/gameService";
-import {seatTokenFrom, ownerTokenFrom} from "../services/access";
+import {getGames as sGetGames, getGame as sGetGame, createGame as sCreateGame, updateGame as sUpdateGame, updateGamePlayers as sUpdateGamePlayers, deleteGame as sDeleteGame, getInvites as sGetInvites} from "../services/gameService.js";
+import {seatTokenFrom, ownerTokenFrom} from "../services/access.js";
 
 const DRINK_TYPES = ["finger", "swig", "shot", "sip"];
 
