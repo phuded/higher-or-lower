@@ -67,3 +67,25 @@ export function isAdmin(req) {
 
     return tokensMatch(process.env.ADMIN_TOKEN, req.get("X-Admin-Token"));
 }
+
+// Games from before seat tokens let anyone play as anyone. Give them tokens like new games:
+// each player then gets their seat back by signing in with their name and PIN, and the
+// creator gets the creator controls back the same way.
+export async function upgradeOldGames(Game) {
+
+    const old = await Game.find({$or: [{ownerToken: {$exists: false}}, {ownerToken: null}, {ownerToken: ""}]});
+
+    for (const game of old) {
+
+        game.ownerToken = newToken();
+        game.players.forEach(player => {
+            player.seatToken = newToken();
+            player.claimed = false;
+        });
+        await game.save();
+    }
+
+    if (old.length) {
+        console.log(`Gave seat tokens to ${old.length} game(s) from before sign-in`);
+    }
+}

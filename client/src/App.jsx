@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {ListOrdered, Play, Spade, Trophy} from "lucide-react";
-import {accessHeaders, inviteLink, ownerToken, playerToken, saveAccess, saveSignIn, seatToken, signedInPlayer, signOut, takeInviteToken} from "./access";
+import {accessHeaders, gameLink, inviteLink, ownerToken, playerToken, rememberSeat, rememberedSeat, saveAccess, saveSignIn, seatToken, signedInPlayer, signOut, takeInviteToken} from "./access";
 import {cn} from "./lib/utils";
 import {useLiveGame} from "./live";
 import {api, formBody} from "./lib/api";
@@ -233,15 +233,24 @@ export function App() {
     }
     void loadPlayers();
 
+    // A game link: /<game>/ (or an old /<game>/<name>/). You always play as yourself:
+    // whoever is signed in here, or the seat this device holds. A name in the link only
+    // counts with that seat's invite token (?k=), never on its own.
     const parts = window.location.pathname.split("/").filter(Boolean);
     if (parts.length === 1 || parts.length === 2) {
-      const [gameId, pathPlayer] = parts;
-      const playerName = pathPlayer || storedPlayer;
+      const gameId = parts[0];
+      const pathPlayer = (parts[1] || "").toLowerCase();
+      const invited = pathPlayer && takeInviteToken(gameId, pathPlayer);
+      const playerName = invited ? pathPlayer
+        : pathPlayer && seatToken(gameId, pathPlayer) ? pathPlayer
+          : me?.name || rememberedSeat(gameId);
       if (playerName) {
-        takeInviteToken(gameId, playerName.toLowerCase());
         void resumeGame(gameId, playerName);
       } else {
+        // Not signed in: ask who they are, then join as them
+        pendingRejoinRef.current = {gameId, playerName: null};
         history.replaceState({}, "", "/");
+        showNotice("Sign in with your name and PIN to join the game.", "default", 6000);
       }
     }
   }, []);
@@ -260,13 +269,9 @@ export function App() {
 
   async function resumeGame(gameId, playerName) {
     try {
-      const [loadedGame] = await Promise.all([
-        api(`/api/games/${gameId}`),
-        api(`/api/players/${playerName.toLowerCase()}`)
-      ]);
+      const loadedGame = await api(`/api/games/${gameId}`);
       setSetup((state) => ({
         ...state,
-        playerName: playerName.toLowerCase(),
         selectedGameId: gameId,
         selectedGameName: gameLabel(loadedGame),
         mode: "existing"
@@ -315,9 +320,9 @@ export function App() {
     // Came here to rejoin a game as this player
     const pending = pendingRejoinRef.current;
     pendingRejoinRef.current = null;
-    if (pending && pending.playerName === result.player.name) {
+    if (pending && (!pending.playerName || pending.playerName === result.player.name)) {
       try {
-        await joinGame(pending.gameId, pending.playerName);
+        await joinGame(pending.gameId, result.player.name);
       } catch {
         showNotice("Couldn't rejoin that game.", "error");
       }
@@ -358,7 +363,10 @@ export function App() {
 
   async function startGame() {
     if (!setup.playerName || !playerToken(setup.playerName)) {
-      showNotice("Sign in with your name and PIN first.", "error");
+      // Not signed in on this device yet: show the sign-in step with their name ready
+      setSetup((state) => ({...state, playerName: "", signInName: state.playerName || state.signInName || ""}));
+      window.scrollTo({top: 0, behavior: "smooth"});
+      showNotice("Enter your PIN to start. New PINs are set the first time.", "default", 5000);
       return;
     }
 
@@ -404,14 +412,19 @@ export function App() {
       saveAccess(gameId, joinedGame.access);
     } catch (error) {
       if (error.status !== 409 && error.status !== 401) throw error;
-      // Not provably this player on this device: sign in with their PIN, then rejoin
-      pendingRejoinRef.current = {gameId, playerName};
+      const me = signedInPlayer();
+      if (me && me.name !== playerName) {
+        // That seat isn't ours: join as ourselves instead
+        return joinGame(gameId, me.name);
+      }
+      // Not provably anyone on this device: ask who they are, then join as them
+      pendingRejoinRef.current = {gameId, playerName: null};
       signOut();
-      setSetup((state) => ({...state, playerName: "", signInName: playerName}));
+      setSetup((state) => ({...state, playerName: "", signInName: ""}));
       setActiveTab("game");
       setShowMenu(false);
       history.replaceState({}, "", "/");
-      showNotice(`Enter ${playerName}'s PIN to rejoin the game.`, "default", 6000);
+      showNotice("Sign in with your name and PIN to join the game.", "default", 6000);
       return;
     }
 
@@ -437,7 +450,9 @@ export function App() {
     } else {
       live.disconnect();
     }
-    history.replaceState({}, "", `/${nextGame._id}/${playerName}/`);
+    // No name in the address: sharing it must never hand someone your seat
+    rememberSeat(nextGame._id, playerName);
+    history.replaceState({}, "", `/${nextGame._id}/`);
     setActiveTab("game");
   }
 
@@ -603,12 +618,9 @@ export function App() {
     showNotice(`${label} copied.`, "success");
   }
 
-  const copyBase = window.location.href.split("/").slice(0, -2).join("/");
-  const joinLinks = sortedGamePlayers
-    .filter((player) => player.name !== loggedInPlayer)
-    .map((player) => `${player.name}: ${inviteLink(copyBase, game?._id, player.name)}`)
-    .join("\n");
-
+  const copyBase = `${window.location.origin}/${game?._id}`;
+  // One link for everyone: each friend opens it and signs in as themselves
+  const shareGameLink = () => copyText(`Join my Higher or Lower game: ${gameLink(window.location.origin, game._id)}\nSign in with your name and a 4-digit PIN.`, "Game link");
   const tabs = [
     {id: "game", label: "Play", icon: <Spade size={18} />},
     {id: "scores", label: "Scores", icon: <ListOrdered size={18} />},
@@ -651,6 +663,7 @@ export function App() {
               recentlyJoined={recentlyJoined}
               connection={live.status}
               onCopyInvite={(name) => copyText(inviteLink(copyBase, game._id, name), `${name}'s invite link`)}
+              onCopyGameLink={shareGameLink}
               currentBet={currentBet}
               maxBet={maxBet}
               canPlay={canPlay}
@@ -699,7 +712,7 @@ export function App() {
             players={sortedGamePlayers}
             selectedPlayer={selectedStatsPlayer}
             onSelectPlayer={setSelectedStatsPlayer}
-            onCopyLinks={() => copyText(joinLinks, "Joining links")}
+            onCopyLinks={shareGameLink}
             onCopyPlayer={(name) => copyText(inviteLink(copyBase, game?._id, name), `${name} joining link`)}
             onPlay={() => setActiveTab("game")}
           />

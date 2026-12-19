@@ -79,14 +79,31 @@ export function accessHeaders(gameId, player) {
   return headers;
 }
 
+// Which seat this device last sat in for a game, so a reload of /<game>/ finds it again
+// (someone who joined from an invite link without signing in)
+export function rememberSeat(gameId, player) {
+  write(`hol:sat:${gameId}`, player);
+}
+
+export function rememberedSeat(gameId) {
+  const player = read(`hol:sat:${gameId}`);
+  return player && seatToken(gameId, player) ? player : "";
+}
+
 // Reads ?k= from an invite link, saves it for that seat and removes it from the address bar
 export function takeInviteToken(gameId, player) {
   const url = new URL(window.location.href);
   const token = url.searchParams.get("k");
-  if (!token) return;
+  if (!token) return false;
   write(seatKey(gameId, player), token);
   url.searchParams.delete("k");
   history.replaceState({}, "", url.pathname + url.search);
+  return true;
+}
+
+// The link to send friends: each opens it and plays as whoever they sign in as
+export function gameLink(origin, gameId) {
+  return `${origin}/${gameId}/`;
 }
 
 export function inviteLink(base, gameId, player) {

@@ -6,7 +6,7 @@ import {activePlayers} from "../lib/game";
 import {ConnectionPill, PresenceDot, TablePill, InfoTile, ProgressBar, Avatar} from "../components/ui";
 import {ResultBadge, DeckStack, CardLane} from "../components/cards";
 
-export function GameScreen({game, players, loggedInPlayer, online, recentlyJoined, connection, onCopyInvite, currentBet, maxBet, canPlay, canBet, cardAnimation, cardLane, onBet, onPlay, onBack, onLeave, isOwner, onPause, onContinue, onRemovePlayer, onImBack, lucky, onCheat, onShowScores}) {
+export function GameScreen({game, players, loggedInPlayer, online, recentlyJoined, connection, onCopyInvite, currentBet, maxBet, canPlay, canBet, cardAnimation, cardLane, onBet, onPlay, onBack, onLeave, isOwner, onPause, onContinue, onRemovePlayer, onImBack, lucky, onCheat, onCopyGameLink, onShowScores}) {
   const displayStatus = cardAnimation ? (cardAnimation.revealing ? cardAnimation.status : undefined) : game.status;
   const gameOver = game.cardsLeft === 0;
   const isMyTurn = game.currentPlayerName === loggedInPlayer;
@@ -146,7 +146,10 @@ export function GameScreen({game, players, loggedInPlayer, online, recentlyJoine
         <div className="glass p-4">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="font-display text-lg font-bold text-white">Table</h2>
-            <span className="text-xs text-emerald-100/60">{onlineCount} of {activePlayers.length} here</span>
+            <span className="flex items-center gap-2 text-xs text-emerald-100/60">
+              {onlineCount} of {activePlayers.length} here
+              <button className="table-pill" onClick={onCopyGameLink} title="Copy the link to send friends"><Share2 size={12} /> Invite</button>
+            </span>
           </div>
           <ul className="grid gap-1.5">
             {players.map((player, index) => {
@@ -210,7 +213,7 @@ function PausedLobby({game, players, loggedInPlayer, isOnline, isOwner, onContin
           </p>
           <p className="text-xs text-emerald-100/70">
             {isOwner
-              ? "Send anyone missing their link, or carry on without them."
+              ? "Anyone missing rejoins from the game link by signing in, or carry on without them."
               : `Each player rejoins by opening the game on their own phone. ${game.owner} can also carry on without anyone missing.`}
           </p>
         </div>

@@ -58,7 +58,7 @@ export function ScoresScreen({game, players, selectedPlayer, onSelectPlayer, onC
           <p className="eyebrow">Scoreboard</p>
           <h1 className="font-display text-3xl font-extrabold text-white">{game.name}</h1>
         </div>
-        <Button variant="secondary" onClick={onCopyLinks}><Share2 size={16} /> Copy invite links</Button>
+        <Button variant="secondary" onClick={onCopyLinks}><Share2 size={16} /> Copy game link</Button>
       </div>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {players.map((player, index) => {

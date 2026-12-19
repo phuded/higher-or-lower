@@ -348,7 +348,7 @@ async function applyPlayerChanges(id, newPlayers, playersToRemove, seatToken, ow
             await game.save();
         }
 
-        return res.status(200).send({...game.toJSON(), access: {seats: grantedSeats}});
+        return res.status(200).send({...game.toJSON(), access: accessFor(game, grantedSeats, signedInAs)});
     }
 
     const allActivePlayers = getAllActivePlayers(game.players);
@@ -373,7 +373,7 @@ async function applyPlayerChanges(id, newPlayers, playersToRemove, seatToken, ow
     // Notify via WS
     notifyClients(id, game, playerUpdates);
 
-    return res.send({...game.toJSON(), access: {seats: grantedSeats}});
+    return res.send({...game.toJSON(), access: accessFor(game, grantedSeats, signedInAs)});
 };
 
 export async function deleteGame(id, ownerToken, res) {
@@ -425,6 +425,20 @@ async function removeGame(id, res) {
     return res.send();
  };
 
+
+// What a join hands back: the seats just taken, and the creator controls if the
+// creator is signed in (so they keep them on a new phone)
+function accessFor(game, grantedSeats, signedInAs){
+
+    const access = {seats: grantedSeats};
+
+    if(signedInAs && signedInAs === game.owner && game.ownerToken){
+
+        access.owner = game.ownerToken;
+    }
+
+    return access;
+}
 
 // If the current player has left, the turn passes to the next player still in the game
 function passTurnIfAway(game){

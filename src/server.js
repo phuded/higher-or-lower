@@ -6,11 +6,11 @@ import mongoose from "mongoose";
 import path from "path";
 import {fileURLToPath} from "url";
 import {WebSocketServer} from "ws";
-import rateLimit from "express-rate-limit";
+import {rateLimit} from "express-rate-limit";
 import routes from "./api/routes/routes.js";
 import Game from "./api/models/game.js";
 import {addConnection, removeConnection} from "./api/services/realtime.js";
-import {holdsSeat} from "./api/services/access.js";
+import {holdsSeat, upgradeOldGames} from "./api/services/access.js";
 import {loadSessionSecret} from "./api/services/session.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -101,6 +101,7 @@ process.on("uncaughtException", function(error) {
 mongoose.connection.once('open', async function() {
 
     await loadSessionSecret();
+    await upgradeOldGames(Game);
 
 
     console.log('Successfully connected to mongodb');
