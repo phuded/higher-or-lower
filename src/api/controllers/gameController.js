@@ -1,5 +1,6 @@
 import {getGames as sGetGames, getGame as sGetGame, createGame as sCreateGame, updateGame as sUpdateGame, updateGamePlayers as sUpdateGamePlayers, deleteGame as sDeleteGame, getInvites as sGetInvites, setPaused as sSetPaused, setLucky as sSetLucky} from "../services/gameService.js";
 import {seatTokenFrom, ownerTokenFrom} from "../services/access.js";
+import {playerFrom} from "../services/session.js";
 
 const DRINK_TYPES = ["finger", "swig", "shot", "sip"];
 
@@ -34,6 +35,12 @@ export async function createGame(req, res) {
     if(!Array.isArray(gameBody.players) || gameBody.players.length > 20 || !DRINK_TYPES.includes(gameBody.drinkType) || String(gameBody.name).length > 60){
 
         return res.status(400).send({error: "Invalid parameters"});
+    }
+
+    // You can only create a game as yourself
+    if(playerFrom(req) !== String(gameBody.owner)){
+
+        return res.status(401).send({error: "Sign in to create a game"});
     }
 
     // Only the fields a new game is made from
@@ -98,7 +105,7 @@ export async function updateGamePlayers(req, res) {
         return res.status(400).send({error: "Invalid parameters"});
     }
 
-    return sUpdateGamePlayers(id, turnBody.players, turnBody.playersToRemove, seatTokenFrom(req), ownerTokenFrom(req), res);
+    return sUpdateGamePlayers(id, turnBody.players, turnBody.playersToRemove, seatTokenFrom(req), ownerTokenFrom(req), res, 0, playerFrom(req));
 };
 
 

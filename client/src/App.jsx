@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {ListOrdered, Play, Spade, Trophy} from "lucide-react";
-import {accessHeaders, inviteLink, ownerToken, saveAccess, seatToken, takeInviteToken} from "./access";
+import {accessHeaders, inviteLink, ownerToken, playerToken, saveAccess, saveSignIn, seatToken, signedInPlayer, signOut, takeInviteToken} from "./access";
 import {cn} from "./lib/utils";
 import {useLiveGame} from "./live";
 import {api, formBody} from "./lib/api";
@@ -23,6 +23,8 @@ export function App() {
   const [cardAnimation, setCardAnimation] = useState(null);
   // The hidden cheat: armed on this device for this player's next guess
   const [lucky, setLucky] = useState(false);
+  // Opened a game link for a player who isn't signed in here: rejoin once they sign in
+  const pendingRejoinRef = useRef(null);
   const [cardLane, setCardLane] = useState({left: null, current: null});
   const [players, setPlayers] = useState([]);
   const [games, setGames] = useState([]);
@@ -221,10 +223,15 @@ export function App() {
 
   useEffect(() => {
     preload(["/images/drink1.jpg", "/images/drink2.jpg", "/images/drink3.jpg", "/images/drink4.jpg", "/images/drink5.jpg", "/images/drink6.jpg"]);
-    const storedPlayer = getCookie("user");
-    if (storedPlayer) {
-      setSetup((state) => ({...state, playerName: storedPlayer}));
+    // Signed in on this device already? (name + PIN, remembered)
+    const me = signedInPlayer();
+    const storedPlayer = me?.name || getCookie("user");
+    if (me) {
+      setSetup((state) => ({...state, playerName: me.name}));
+    } else if (storedPlayer) {
+      setSetup((state) => ({...state, signInName: storedPlayer}));
     }
+    void loadPlayers();
 
     const parts = window.location.pathname.split("/").filter(Boolean);
     if (parts.length === 1 || parts.length === 2) {
@@ -270,11 +277,6 @@ export function App() {
     }
   }
 
-  function openPlayerList() {
-    setSetupView("players");
-    void loadPlayers();
-  }
-
   function openGamePlayerList() {
     setSetupView("gamePlayers");
     void loadPlayers();
@@ -285,30 +287,47 @@ export function App() {
     void loadGames();
   }
 
-  async function createPlayer(event) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const name = String(form.get("name") || "").trim().toLowerCase();
-    if (!name || name.includes("player ")) {
-      showNotice("Choose a valid username.", "error");
-      return;
+  // One step for everyone: a new name signs up with that PIN, an existing name needs its PIN.
+  // Returns an error message to show by the form, or null.
+  async function signIn(rawName, pin) {
+    const name = rawName.trim().toLowerCase();
+    let result;
+    try {
+      result = await api("/api/session", {method: "POST", body: formBody({name, pin})});
+    } catch (error) {
+      try {
+        return JSON.parse(error.message).error || "Couldn't sign in. Try again.";
+      } catch {
+        return "Couldn't sign in. Try again.";
+      }
     }
 
-    try {
-      const player = await api("/api/players", {
-        method: "POST",
-        body: formBody({
-          name,
-          firstName: form.get("firstName"),
-          surname: form.get("surname")
-        })
-      });
-      selectPlayer(player.name);
-      setSetupView("form");
-      showNotice(`${player.name} created.`, "success");
-    } catch {
-      showNotice("That username is already in use or invalid.", "error");
+    saveSignIn(result.player.name, result.token);
+    selectPlayer(result.player.name);
+    void loadPlayers();
+    showNotice(
+      result.created ? `Welcome, ${result.player.name}! Remember your PIN for next time.`
+        : result.pinSet ? `PIN set. You're ${result.player.name}.`
+          : `Signed in as ${result.player.name}.`,
+      "success"
+    );
+
+    // Came here to rejoin a game as this player
+    const pending = pendingRejoinRef.current;
+    pendingRejoinRef.current = null;
+    if (pending && pending.playerName === result.player.name) {
+      try {
+        await joinGame(pending.gameId, pending.playerName);
+      } catch {
+        showNotice("Couldn't rejoin that game.", "error");
+      }
     }
+    return null;
+  }
+
+  function switchPlayer() {
+    signOut();
+    setSetup((state) => ({...state, playerName: "", signInName: "", extraPlayers: []}));
   }
 
   function selectPlayer(name) {
@@ -338,8 +357,8 @@ export function App() {
   }
 
   async function startGame() {
-    if (!setup.playerName) {
-      showNotice("Select or create a player first.", "error");
+    if (!setup.playerName || !playerToken(setup.playerName)) {
+      showNotice("Sign in with your name and PIN first.", "error");
       return;
     }
 
@@ -349,6 +368,7 @@ export function App() {
         const name = setup.gameName.trim() || new Date().toLocaleString([], {dateStyle: "short", timeStyle: "short"});
         const createdGame = await api("/api/games", {
           method: "POST",
+          headers: {"X-Player-Token": playerToken(setup.playerName)},
           body: formBody({
             name: name.replace(/'/g, ""),
             owner: setup.playerName,
@@ -383,10 +403,16 @@ export function App() {
       });
       saveAccess(gameId, joinedGame.access);
     } catch (error) {
-      if (error.status !== 409) throw error;
-      // Someone is already sitting in this seat on another device: watch, but don't play
-      joinedGame = await api(`/api/games/${gameId}`);
-      showNotice(`${playerName} is already playing on another device. Ask ${joinedGame.owner} for your invite link.`, "error", 6000);
+      if (error.status !== 409 && error.status !== 401) throw error;
+      // Not provably this player on this device: sign in with their PIN, then rejoin
+      pendingRejoinRef.current = {gameId, playerName};
+      signOut();
+      setSetup((state) => ({...state, playerName: "", signInName: playerName}));
+      setActiveTab("game");
+      setShowMenu(false);
+      history.replaceState({}, "", "/");
+      showNotice(`Enter ${playerName}'s PIN to rejoin the game.`, "default", 6000);
+      return;
     }
 
     enterGame(joinedGame, playerName);
@@ -653,11 +679,10 @@ export function App() {
               games={games}
               loading={loading}
               onView={setSetupView}
-              onCreatePlayer={createPlayer}
-              onOpenPlayerList={openPlayerList}
+              onSignIn={signIn}
+              onSwitchPlayer={switchPlayer}
               onOpenGameList={openGameList}
               onOpenGamePlayerList={openGamePlayerList}
-              onSelectPlayer={selectPlayer}
               onChooseNewGame={chooseNewGame}
               onChooseExistingGame={chooseExistingGame}
               onDeleteGame={deleteGame}

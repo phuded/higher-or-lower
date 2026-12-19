@@ -1,4 +1,5 @@
-import {ArrowLeft, Beer, Check, ChevronRight, GlassWater, Loader2, LogIn, Martini, Play, Plus, Spade, Trash2, UserPlus, Users, Wine} from "lucide-react";
+import {useRef, useState} from "react";
+import {ArrowLeft, Beer, Check, ChevronRight, GlassWater, Loader2, LogIn, Martini, Play, Plus, Spade, Trash2, Wine} from "lucide-react";
 import {ownerToken} from "../access";
 import {Button} from "../components/button";
 import {cn} from "../lib/utils";
@@ -31,11 +32,10 @@ export function SetupScreen(props) {
     games,
     loading,
     onView,
-    onCreatePlayer,
-    onOpenPlayerList,
+    onSignIn,
+    onSwitchPlayer,
     onOpenGameList,
     onOpenGamePlayerList,
-    onSelectPlayer,
     onChooseNewGame,
     onChooseExistingGame,
     onDeleteGame,
@@ -43,48 +43,6 @@ export function SetupScreen(props) {
     onStart,
     onCancelMenu
   } = props;
-
-  if (view === "newPlayer") {
-    return (
-      <Sheet title="Create player" subtitle="Pick a username up to 8 letters." onBack={() => onView("form")}>
-        <form className="grid gap-4" onSubmit={onCreatePlayer}>
-          <Field label="Username">
-            <input className="input lowercase" name="name" maxLength="8" required autoFocus autoCapitalize="none" autoComplete="off" placeholder="e.g. matt" />
-          </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="First name">
-              <input className="input" name="firstName" autoComplete="given-name" />
-            </Field>
-            <Field label="Surname">
-              <input className="input" name="surname" autoComplete="family-name" />
-            </Field>
-          </div>
-          <Button type="submit" size="lg"><Check size={18} /> Create player</Button>
-        </form>
-      </Sheet>
-    );
-  }
-
-  if (view === "players") {
-    return (
-      <Sheet title="Who's playing?" subtitle="Choose your player." onBack={() => onView("form")} loading={loading.players}>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {players.map((player) => (
-            <button
-              key={player._id}
-              className={cn("list-row", setup.playerName === player.name && "is-selected")}
-              onClick={() => { onSelectPlayer(player.name); onView("form"); }}
-            >
-              <Avatar name={player.name} />
-              <PlayerName player={player} />
-              {setup.playerName === player.name && <Check className="ml-auto text-gold" size={18} />}
-            </button>
-          ))}
-        </div>
-        {!loading.players && players.length === 0 && <Empty>No players yet. Create the first one.</Empty>}
-      </Sheet>
-    );
-  }
 
   if (view === "games") {
     return (
@@ -158,7 +116,7 @@ export function SetupScreen(props) {
       <section className="grid gap-4">
         <Hero />
 
-        <SetupCard step={1} title="Player" done={Boolean(setup.playerName)}>
+        <SetupCard step={1} title="Who's playing?" done={Boolean(setup.playerName)}>
           {setup.playerName ? (
             <div className="flex items-center gap-3">
               <Avatar name={setup.playerName} size="lg" />
@@ -166,15 +124,11 @@ export function SetupScreen(props) {
                 <p className="text-sm text-emerald-100/60">Playing as</p>
                 <p className="truncate font-display text-xl font-bold text-white">{setup.playerName}</p>
               </div>
-              <Button variant="secondary" size="sm" onClick={onOpenPlayerList}>Change</Button>
+              <Button variant="secondary" size="sm" onClick={onSwitchPlayer}>Switch</Button>
             </div>
           ) : (
-            <p className="text-sm text-emerald-100/70">Create a new player or pick an existing one.</p>
+            <SignInForm key={setup.signInName || ""} initialName={setup.signInName || ""} knownNames={players.map((player) => player.name)} onSignIn={onSignIn} />
           )}
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="secondary" onClick={() => onView("newPlayer")}><UserPlus size={16} /> New player</Button>
-            <Button variant="secondary" onClick={onOpenPlayerList}><Users size={16} /> Existing</Button>
-          </div>
         </SetupCard>
 
         <SetupCard step={2} title="Game" done={isNew || Boolean(setup.selectedGameName)}>
@@ -308,5 +262,81 @@ export function Hero() {
         <PlayingCard card={{value: 7, suit: "diamonds"}} className="hero-card hero-card-3" />
       </div>
     </div>
+  );
+}
+
+// Name + 4-digit PIN. New names sign up; existing names need their PIN.
+function SignInForm({initialName, knownNames, onSignIn}) {
+  const [name, setName] = useState(initialName);
+  const [pin, setPin] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const pinRef = useRef(null);
+  const cleanName = name.trim().toLowerCase();
+  const known = knownNames.includes(cleanName);
+
+  async function submit(event) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    const problem = await onSignIn(cleanName, pin);
+    setBusy(false);
+    if (problem) {
+      setError(problem);
+      setPin("");
+      pinRef.current?.focus();
+    }
+  }
+
+  return (
+    <form className="grid gap-3" onSubmit={submit}>
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]">
+        <Field label="Your name">
+          <input
+            className="input lowercase"
+            value={name}
+            onChange={(event) => setName(event.target.value.replace(/\s/g, ""))}
+            maxLength="8"
+            required
+            autoFocus={!initialName}
+            autoCapitalize="none"
+            autoCorrect="off"
+            autoComplete="username"
+            list="known-players"
+            placeholder="e.g. matt"
+          />
+          <datalist id="known-players">
+            {knownNames.map((known) => <option key={known} value={known} />)}
+          </datalist>
+        </Field>
+        <Field label={known ? "Your PIN" : cleanName ? "Pick a 4-digit PIN" : "4-digit PIN"}>
+          <input
+            ref={pinRef}
+            className="input pin-input"
+            type="password"
+            inputMode="numeric"
+            pattern="[0-9]{4}"
+            maxLength="4"
+            required
+            autoFocus={Boolean(initialName)}
+            autoComplete={known ? "current-password" : "new-password"}
+            value={pin}
+            onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))}
+            placeholder="••••"
+          />
+        </Field>
+      </div>
+      {error && <p className="text-sm font-semibold text-red-300" role="alert">{error}</p>}
+      <Button type="submit" size="lg" disabled={busy || !cleanName || pin.length !== 4}>
+        {busy ? <Loader2 size={18} className="animate-spin" /> : <LogIn size={18} />}
+        {known ? `Sign in as ${cleanName}` : cleanName ? `Join as ${cleanName}` : "Let's play"}
+      </Button>
+      <p className="text-xs text-emerald-100/60">
+        {known
+          ? "Welcome back. Enter the PIN you picked when you joined."
+          : "New here? Pick a name and any 4 digits; you'll use them to sign in on any phone."}
+      </p>
+    </form>
   );
 }

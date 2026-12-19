@@ -35,8 +35,43 @@ export function saveAccess(gameId, access) {
   Object.entries(access.seats || {}).forEach(([player, token]) => write(seatKey(gameId, player), token));
 }
 
+// Who is signed in on this device (name + PIN gave us a player token)
+const meKey = "hol:me";
+
+export function signedInPlayer() {
+  try {
+    const me = JSON.parse(localStorage.getItem(meKey) || "null");
+    return me?.name && me?.token ? me : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveSignIn(name, token) {
+  try {
+    localStorage.setItem(meKey, JSON.stringify({name, token}));
+  } catch {
+    // Private mode: signed in for this visit only
+  }
+}
+
+export function signOut() {
+  try {
+    localStorage.removeItem(meKey);
+  } catch {
+    // nothing to remove
+  }
+}
+
+export function playerToken(name) {
+  const me = signedInPlayer();
+  return me && me.name === name ? me.token : "";
+}
+
 export function accessHeaders(gameId, player) {
   const headers = {};
+  const signedIn = player ? playerToken(player) : "";
+  if (signedIn) headers["X-Player-Token"] = signedIn;
   const seat = player ? seatToken(gameId, player) : "";
   const owner = ownerToken(gameId);
   if (seat) headers["X-Seat-Token"] = seat;

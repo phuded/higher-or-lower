@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
-import {getPlayer, getPlayers, createPlayer, deletePlayer} from "../controllers/playerController.js";
+import {getPlayer, getPlayers, deletePlayer} from "../controllers/playerController.js";
+import {signIn} from "../services/session.js";
 import {getGame, getGames, createGame, updateGame, deleteGame, updateGamePlayers, getInvites, setPaused, setLucky} from "../controllers/gameController.js";
 
 export default function routes(app) {
@@ -24,7 +25,10 @@ export default function routes(app) {
 
     app.route(root + "/api/players").get(getPlayers);
 
-    app.route(root + "/api/players").post(createPlayer);
+    // Players are created by signing in with a new name and a PIN
+    app.route(root + "/api/players").post((req, res) => res.status(410).send({error: "Sign in with a name and PIN at /api/session"}));
+
+    app.route(root + "/api/session").post(signIn);
 
     app.route(root + "/api/players/:name").delete(deletePlayer);
 

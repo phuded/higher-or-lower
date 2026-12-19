@@ -72,7 +72,48 @@ const presence = (...names) => message => Array.isArray(message.presence) && [..
 
 describe("live game", {skip: !mongoUp && "MongoDB is not running on localhost:27017"}, () => {
 
-    let game, access;
+    let game, access, anaToken;
+
+    test("signing in: a new name signs up, the right PIN signs in, wrong PINs lock out", async () => {
+
+        const signIn = (name, pin) => api("/api/session", {method: "POST", body: {name, pin}});
+
+        assert.equal((await signIn("cat", "4321")).status, 201, "new name signs up");
+        const again = await signIn("cat", "4321");
+        assert.equal(again.status, 200);
+        assert.ok(again.body.token);
+        assert.equal(again.body.player.pinHash, undefined, "PIN hash never sent");
+        assert.equal((await signIn("cat", "12")).status, 400, "PIN must be 4 digits");
+
+        for (let i = 0; i < 5; i++) {
+            assert.equal((await signIn("cat", "0000")).status, 401);
+        }
+        assert.equal((await signIn("cat", "4321")).status, 429, "locked after 5 wrong PINs, even with the right one");
+
+        const listed = await api("/api/players");
+        assert.ok(!JSON.stringify(listed.body).includes("scrypt"), "no PIN hashes in the player list");
+        assert.equal((await api("/api/players", {method: "POST", body: {name: "dan"}})).status, 410, "no sign-ups without a PIN");
+    });
+
+    test("creating a game needs you signed in as its creator", async () => {
+
+        const body = [["name", "x"], ["owner", "ana"], ["players[]", "ana"], ["drinkType", "finger"], ["playAsAnyone", "false"], ["removeCards", "true"], ["wholePack", "false"], ["betAnyCard", "true"], ["limitBetsToOne", "false"]];
+
+        assert.equal((await api("/api/games", {method: "POST", body})).status, 401);
+    });
+
+    test("signed in as yourself, you can rejoin your seat from a new device", async () => {
+
+        const benSignIn = await api("/api/session", {method: "POST", body: {name: "ben", pin: "5678"}});
+        const stranger = await api(`/api/games/${game._id}/players`, {method: "PUT", body: {"players[]": "ben"}});
+        const asBen = await api(`/api/games/${game._id}/players`, {method: "PUT", headers: {"X-Player-Token": benSignIn.body.token}, body: {"players[]": "ben"}});
+        const forged = await api(`/api/games/${game._id}/players`, {method: "PUT", headers: {"X-Player-Token": benSignIn.body.token.replace(/.$/, "x")}, body: {"players[]": "ana"}});
+
+        assert.equal(stranger.status, 401);
+        assert.equal(asBen.status, 200);
+        assert.equal(asBen.body.access.seats.ben, access.seats.ben, "gets his seat token back");
+        assert.ok([401, 409].includes(forged.status));
+    });
 
     before(async () => {
 
@@ -91,10 +132,12 @@ describe("live game", {skip: !mongoUp && "MongoDB is not running on localhost:27
             await new Promise(resolve => setTimeout(resolve, 100));
         }
 
-        await api("/api/players", {method: "POST", body: {name: "ana"}});
-        await api("/api/players", {method: "POST", body: {name: "ben"}});
+        const anaSignUp = await api("/api/session", {method: "POST", body: {name: "ana", pin: "1234"}});
+        await api("/api/session", {method: "POST", body: {name: "ben", pin: "5678"}});
+        assert.equal(anaSignUp.status, 201);
+        anaToken = anaSignUp.body.token;
 
-        const created = await api("/api/games", {method: "POST", body: [
+        const created = await api("/api/games", {method: "POST", headers: {"X-Player-Token": anaToken}, body: [
             ["name", "Live test"], ["owner", "ana"], ["players[]", "ana"], ["players[]", "ben"],
             ["drinkType", "finger"], ["playAsAnyone", "false"], ["removeCards", "true"],
             ["wholePack", "false"], ["betAnyCard", "true"], ["limitBetsToOne", "false"]

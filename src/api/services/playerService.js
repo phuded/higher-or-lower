@@ -3,15 +3,16 @@ import Player from "../models/player.js";
 
 export async function getPlayers(req, res) {
 
-    const orderBy = req.query["order-by"] ? req.query["order-by"] : "name";
+    const sortable = ["name", "maxFingers", "maxCorrect", "maxIncorrect", "lastPlayed"];
+    const orderBy = sortable.includes(req.query["order-by"]) ? req.query["order-by"] : "name";
 
     var dir = req.query.dir ? req.query.dir : "asc";
     (dir == "asc")? dir = 1 : dir = -1;
 
     const sort = {[orderBy]: dir};
 
-    const start = req.query.start ? parseInt(req.query.start) : 0;
-    const num = req.query.num ? parseInt(req.query.num) : 1000;
+    const start = Math.max(0, parseInt(req.query.start) || 0);
+    const num = Math.min(1000, Math.max(1, parseInt(req.query.num) || 1000));
 
     const countPromise = Player.countDocuments({});
 

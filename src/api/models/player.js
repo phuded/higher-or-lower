@@ -8,7 +8,15 @@ let playerSchema = new mongoose.Schema({
   maxFingers: { type: Number, default: 0 },
   maxCorrect: { type: Number, default: 0 },
   maxIncorrect: { type: Number, default: 0 },
-  lastPlayed: Date
+  lastPlayed: Date,
+  // scrypt hash of the 4-digit PIN; never read unless asked for, never sent
+  pinHash: {type: String, select: false}
 });
+
+playerSchema.methods.toJSON = function() {
+  const obj = this.toObject();
+  delete obj.pinHash;
+  return obj;
+};
 
 export default mongoose.model("Player", playerSchema);

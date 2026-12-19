@@ -11,6 +11,7 @@ import routes from "./api/routes/routes.js";
 import Game from "./api/models/game.js";
 import {addConnection, removeConnection} from "./api/services/realtime.js";
 import {holdsSeat} from "./api/services/access.js";
+import {loadSessionSecret} from "./api/services/session.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const config = JSON.parse(fs.readFileSync(path.join(__dirname, "../config.json"), "utf8"));
@@ -31,7 +32,7 @@ const limit = (windowMs, max, options = {}) => rateLimit({windowMs, limit: max, 
 
 app.use("/api", limit(5 * 60 * 1000, 1500));
 app.use("/api", limit(60 * 1000, 120, {skip: (req) => req.method === "GET"}));
-app.post("/api/players", limit(60 * 60 * 1000, 30));
+app.post("/api/session", limit(15 * 60 * 1000, 30));
 app.post("/api/games", limit(60 * 60 * 1000, 60));
 
 //register the route
@@ -97,7 +98,10 @@ process.on("uncaughtException", function(error) {
     process.exit(1);
 });
 
-mongoose.connection.once('open', function() {
+mongoose.connection.once('open', async function() {
+
+    await loadSessionSecret();
+
 
     console.log('Successfully connected to mongodb');
 

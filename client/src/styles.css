@@ -241,6 +241,13 @@ label {
 /* Forms                                                               */
 /* ------------------------------------------------------------------ */
 
+.pin-input {
+  text-align: center;
+  font-size: 1.25rem;
+  letter-spacing: 0.5em;
+  font-variant-numeric: tabular-nums;
+}
+
 .input {
   height: 2.9rem;
   width: 100%;

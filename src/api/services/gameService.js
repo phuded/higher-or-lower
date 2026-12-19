@@ -215,25 +215,25 @@ function rankPlayers(players){
     };
 };
 
-export async function updateGamePlayers(id, newPlayers, playersToRemove, seatToken, ownerToken, res, attempt = 0) {
+export async function updateGamePlayers(id, newPlayers, playersToRemove, seatToken, ownerToken, res, attempt = 0, signedInAs = null) {
 
     try {
 
-        return await applyPlayerChanges(id, newPlayers, playersToRemove, seatToken, ownerToken, res);
+        return await applyPlayerChanges(id, newPlayers, playersToRemove, seatToken, ownerToken, res, signedInAs);
     }
     catch (e) {
 
         // Someone else changed the game while we were: start again from the latest copy
         if(e.name === "VersionError" && attempt < 3){
 
-            return updateGamePlayers(id, newPlayers, playersToRemove, seatToken, ownerToken, res, attempt + 1);
+            return updateGamePlayers(id, newPlayers, playersToRemove, seatToken, ownerToken, res, attempt + 1, signedInAs);
         }
 
         throw e;
     }
 }
 
-async function applyPlayerChanges(id, newPlayers, playersToRemove, seatToken, ownerToken, res) {
+async function applyPlayerChanges(id, newPlayers, playersToRemove, seatToken, ownerToken, res, signedInAs) {
 
     let game;
 
@@ -265,10 +265,13 @@ async function applyPlayerChanges(id, newPlayers, playersToRemove, seatToken, ow
 
             const seat = findSeat(game, newPlayer);
 
-            // Someone else already sat here: they need the invite link (or the owner) to take it
-            if(seat && seat.claimed && !isLegacyGame(game) && !holdsSeat(game, newPlayer, seatToken) && !isOwner(game, ownerToken)){
+            // Joining as someone needs proof it's you: signed in as them (name + PIN), their
+            // invite link (seat token), or being the game's creator. Old games stay open.
+            const provesIdentity = signedInAs === newPlayer || holdsSeat(game, newPlayer, seatToken) || isOwner(game, ownerToken);
 
-                return res.status(409).send({error: "Seat taken", seat: newPlayer});
+            if(!isLegacyGame(game) && !provesIdentity){
+
+                return res.status(seat && seat.claimed ? 409 : 401).send({error: seat && seat.claimed ? "Seat taken" : "Sign in to join", seat: newPlayer});
             }
 
             const updated = addPlayerToGame(game, newPlayer);
@@ -318,7 +321,7 @@ async function applyPlayerChanges(id, newPlayers, playersToRemove, seatToken, ow
 
         for(const playerToRemove of playersToRemove){
 
-            if(!holdsSeat(game, playerToRemove, seatToken) && !isOwner(game, ownerToken)){
+            if(signedInAs !== playerToRemove && !holdsSeat(game, playerToRemove, seatToken) && !isOwner(game, ownerToken)){
 
                 return res.status(403).send({error: "Not your seat"});
             }
