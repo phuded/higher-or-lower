@@ -7,19 +7,33 @@ import {
   ArrowUp,
   Beer,
   Check,
+  ChevronRight,
+  ChevronsUpDown,
+  Coins,
   Copy,
   Crown,
-  Gamepad2,
-  Grid3X3,
+  GlassWater,
+  Layers,
+  LayoutGrid,
+  ListOrdered,
   Loader2,
+  LogIn,
+  LogOut,
+  Martini,
+  Play,
   Plus,
   RefreshCw,
-  Search,
+  Share2,
+  Spade,
+  Trash2,
   Trophy,
   UserPlus,
   Users,
+  Wine,
   X
 } from "lucide-react";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/outfit";
 import "./styles.css";
 import {Button} from "./components/button";
 import {cn} from "./lib/utils";
@@ -61,6 +75,7 @@ function App() {
   const [loggedInPlayer, setLoggedInPlayer] = useState("");
   const [currentBet, setCurrentBet] = useState(0);
   const [cardAnimation, setCardAnimation] = useState(null);
+  const [cardLane, setCardLane] = useState({left: null, current: null});
   const [players, setPlayers] = useState([]);
   const [games, setGames] = useState([]);
   const [drinkers, setDrinkers] = useState({players: [], total: 0, start: 0, orderBy: "maxFingers", dir: "desc"});
@@ -120,7 +135,7 @@ function App() {
   }, [drinkers]);
 
   useEffect(() => {
-    preload(["/images/allcards.png", "/images/back.png"]);
+    preload(["/images/drink1.jpg", "/images/drink2.jpg", "/images/drink3.jpg", "/images/drink4.jpg", "/images/drink5.jpg", "/images/drink6.jpg"]);
     const storedPlayer = getCookie("user");
     if (storedPlayer) {
       setSetup((state) => ({...state, playerName: storedPlayer}));
@@ -245,7 +260,7 @@ function App() {
 
     setLoading((state) => ({...state, game: true}));
     try {
-      if (setup.mode === "new") {
+      if (setup.mode !== "existing") {
         const name = setup.gameName.trim() || new Date().toLocaleString([], {dateStyle: "short", timeStyle: "short"});
         const createdGame = await api("/api/games", {
           method: "POST",
@@ -285,6 +300,7 @@ function App() {
 
   function enterGame(nextGame, playerName) {
     setGame(nextGame);
+    setCardLane({left: null, current: nextGame.currentCard || null});
     setShowMenu(false);
     setLoggedInPlayer(playerName);
     setCurrentBet(0);
@@ -317,6 +333,13 @@ function App() {
       if (data.game) {
         setGame(data.game);
         setCurrentBet(0);
+        setCardLane((lane) => {
+          if (!data.game.currentCard) return {left: null, current: null};
+          if (!lane.current || sameCard(lane.current, data.game.currentCard)) {
+            return {...lane, current: data.game.currentCard};
+          }
+          return {left: lane.current, current: data.game.currentCard};
+        });
         if (data.game.status === false && data.game.fingersToDrink > 0) {
           showNotice(`${data.game.currentPlayerName} drinks ${drinkText(data.game.fingersToDrink, data.game.drinkType)}.`);
         }
@@ -333,6 +356,7 @@ function App() {
     if (!game) return;
     const previousPlayer = game.currentPlayerName;
     const previousCard = game.currentCard;
+    const previousLeftCard = cardLane.current && sameCard(cardLane.current, previousCard) ? cardLane.left : null;
     const nextGame = await api(`/api/games/${game._id}`, {
       method: "PUT",
       body: formBody({
@@ -343,15 +367,16 @@ function App() {
       })
     });
 
-    setCardAnimation({from: previousCard, to: nextGame.currentCard, status: nextGame.status, revealing: false});
+    setCardAnimation({left: previousLeftCard, from: previousCard, to: nextGame.currentCard, status: nextGame.status, revealing: false});
     setCurrentBet(0);
 
     queueAnimationTimer(() => {
       setCardAnimation((animation) => animation ? {...animation, revealing: true} : animation);
-    }, 550);
+    }, 1800);
 
     queueAnimationTimer(() => {
       setGame(nextGame);
+      setCardLane({left: previousCard, current: nextGame.currentCard});
       setCardAnimation(null);
 
       if (nextGame.status === false) {
@@ -364,7 +389,7 @@ function App() {
           });
         }, 1000);
       }
-    }, 1100);
+    }, 1800);
   }
 
   function queueAnimationTimer(callback, delay) {
@@ -383,6 +408,7 @@ function App() {
     });
     socketRef.current?.close();
     setGame(null);
+    setCardLane({left: null, current: null});
     setShowMenu(false);
     setCurrentBet(0);
     setSetup((state) => ({...state, mode: "new", selectedGameId: "", selectedGameName: ""}));
@@ -405,38 +431,55 @@ function App() {
     .map((player) => `${player.name}: ${copyBase}/${player.name}`)
     .join("\n");
 
+  const tabs = [
+    {id: "game", label: "Play", icon: <Spade size={18} />},
+    {id: "scores", label: "Scores", icon: <ListOrdered size={18} />},
+    {id: "drinkers", label: "Leaders", icon: <Trophy size={18} />}
+  ];
+
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-950">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-3 py-3">
-          <div className="flex items-center gap-2 font-semibold">
-            <span className="grid size-9 place-items-center rounded-md bg-amber-100 text-amber-700">
-              <Beer size={20} />
+    <div className="app-shell">
+      <header className="app-header">
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+          <button className="flex items-center gap-3 text-left" onClick={() => setActiveTab("game")}>
+            <Logo />
+            <span className="leading-tight">
+              <span className="block font-display text-lg font-bold tracking-tight text-white sm:text-xl">Higher <span className="text-gold">or</span> Lower</span>
+              <span className="hidden text-xs font-medium text-emerald-100/60 sm:block">The card game that bites back</span>
             </span>
-            Higher or Lower
-          </div>
-          <nav className="grid grid-cols-3 gap-1 rounded-md bg-slate-100 p-1 text-sm">
-            <TabButton active={activeTab === "game"} onClick={() => setActiveTab("game")} icon={<Gamepad2 size={16} />}>Game</TabButton>
-            <TabButton active={activeTab === "scores"} onClick={() => setActiveTab("scores")} icon={<Grid3X3 size={16} />}>Scores</TabButton>
-            <TabButton active={activeTab === "drinkers"} onClick={() => setActiveTab("drinkers")} icon={<Trophy size={16} />}>Top Drinkers</TabButton>
+          </button>
+          <nav className="hidden rounded-full border border-white/10 bg-black/20 p-1 md:flex">
+            {tabs.map((tab) => (
+              <TabButton key={tab.id} active={activeTab === tab.id} onClick={() => setActiveTab(tab.id)} icon={tab.icon}>{tab.label}</TabButton>
+            ))}
           </nav>
+          {game && (
+            <div className="hidden items-center gap-2 rounded-full border border-white/10 bg-black/20 py-1 pr-3 pl-1 text-sm text-emerald-50 sm:flex">
+              <Avatar name={loggedInPlayer} size="sm" />
+              <span className="font-semibold">{loggedInPlayer}</span>
+            </div>
+          )}
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-3 py-4">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-28 sm:px-6 sm:pt-6 md:pb-10">
         {activeTab === "game" && (
           game && !showMenu ? (
             <GameScreen
               game={game}
+              players={sortedGamePlayers}
+              loggedInPlayer={loggedInPlayer}
               currentBet={currentBet}
               maxBet={maxBet}
               canPlay={canPlay}
               canBet={canBet}
               cardAnimation={cardAnimation}
+              cardLane={cardLane}
               onBet={setCurrentBet}
               onPlay={playTurn}
               onBack={() => setShowMenu(true)}
               onLeave={leaveGame}
+              onShowScores={() => setActiveTab("scores")}
             />
           ) : (
             <SetupScreen
@@ -470,6 +513,7 @@ function App() {
             onSelectPlayer={setSelectedStatsPlayer}
             onCopyLinks={() => copyText(joinLinks, "Joining links")}
             onCopyPlayer={(name) => copyText(`${copyBase}/${name}`, `${name} joining link`)}
+            onPlay={() => setActiveTab("game")}
           />
         )}
 
@@ -484,11 +528,40 @@ function App() {
         )}
       </main>
 
+      <nav className="bottom-nav md:hidden">
+        {tabs.map((tab) => (
+          <button key={tab.id} className={cn("bottom-nav-item", activeTab === tab.id && "is-active")} onClick={() => setActiveTab(tab.id)}>
+            {tab.icon}
+            <span>{tab.label}</span>
+          </button>
+        ))}
+      </nav>
+
       {notice && <Toast notice={notice} />}
       {drinkDialog && <DrinkDialog details={drinkDialog} onClose={() => setDrinkDialog(null)} />}
     </div>
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* Setup                                                               */
+/* ------------------------------------------------------------------ */
+
+const drinkIcons = {
+  drink_beer_draught: Beer,
+  drink_beer_bottle: Beer,
+  drink_spirit_mixed: Martini,
+  drink_spirit_pure: GlassWater,
+  drink_wine: Wine
+};
+
+const gameOptions = [
+  ["playAsAnyone", "Play as anyone", "Anyone can take any turn"],
+  ["betAnyCard", "Bet on any card", "Not just the risky 6 to 10"],
+  ["removeCards", "Remove played cards", "No repeats until the deck ends"],
+  ["limitBetsToOne", "Limit bets to 1", "Keep it civilised"],
+  ["wholePack", "Use the whole pack", "52 cards, a long night"]
+];
 
 function SetupScreen(props) {
   const {
@@ -514,402 +587,840 @@ function SetupScreen(props) {
 
   if (view === "newPlayer") {
     return (
-      <Panel title="Create player">
+      <Sheet title="Create player" subtitle="Pick a username up to 8 letters." onBack={() => onView("form")}>
         <form className="grid gap-4" onSubmit={onCreatePlayer}>
           <Field label="Username">
-            <input className="input lowercase" name="name" maxLength="8" required />
+            <input className="input lowercase" name="name" maxLength="8" required autoFocus autoCapitalize="none" autoComplete="off" placeholder="e.g. matt" />
           </Field>
-          <Field label="First name">
-            <input className="input" name="firstName" />
-          </Field>
-          <Field label="Surname">
-            <input className="input" name="surname" />
-          </Field>
-          <div className="grid grid-cols-2 gap-2">
-            <Button type="submit"><Check size={16} /> Create</Button>
-            <Button type="button" variant="secondary" onClick={() => onView("form")}><ArrowLeft size={16} /> Back</Button>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="First name">
+              <input className="input" name="firstName" autoComplete="given-name" />
+            </Field>
+            <Field label="Surname">
+              <input className="input" name="surname" autoComplete="family-name" />
+            </Field>
           </div>
+          <Button type="submit" size="lg"><Check size={18} /> Create player</Button>
         </form>
-      </Panel>
+      </Sheet>
     );
   }
 
   if (view === "players") {
     return (
-      <ListPanel title="Select player" loading={loading.players} onBack={() => onView("form")}>
-        {players.map((player) => (
-          <button key={player._id} className="list-row text-left" onClick={() => { onSelectPlayer(player.name); onView("form"); }}>
-            <span className="font-medium">
-              {player.name}
-              {(player.firstName || player.surname) && <span className="font-normal text-slate-500"> - {player.firstName} {player.surname}</span>}
-            </span>
-          </button>
-        ))}
-      </ListPanel>
+      <Sheet title="Who's playing?" subtitle="Choose your player." onBack={() => onView("form")} loading={loading.players}>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {players.map((player) => (
+            <button
+              key={player._id}
+              className={cn("list-row", setup.playerName === player.name && "is-selected")}
+              onClick={() => { onSelectPlayer(player.name); onView("form"); }}
+            >
+              <Avatar name={player.name} />
+              <PlayerName player={player} />
+              {setup.playerName === player.name && <Check className="ml-auto text-gold" size={18} />}
+            </button>
+          ))}
+        </div>
+        {!loading.players && players.length === 0 && <Empty>No players yet. Create the first one.</Empty>}
+      </Sheet>
     );
   }
 
   if (view === "games") {
     return (
-      <ListPanel title="Select game" loading={loading.games} onBack={() => onView("form")}>
-        {games.map((game) => {
-          const noCards = game.cardsLeft === 0;
-          const canDelete = noCards || game.owner === setup.playerName;
-          return (
-            <div key={game._id} className="list-row gap-3">
-              <button className="min-w-0 flex-1 text-left" disabled={noCards} onClick={() => onChooseExistingGame(game)}>
-                <span className={cn("block font-medium", noCards && "line-through")}>{gameLabel(game)}</span>
-                <span className="block truncate text-sm text-slate-500">{activePlayers(game).join(", ")}</span>
-              </button>
-              {canDelete && (
-                <Button size="icon" variant="secondary" onClick={() => onDeleteGame(game._id)} aria-label="Delete game">
-                  <X size={16} />
-                </Button>
-              )}
-            </div>
-          );
-        })}
-      </ListPanel>
+      <Sheet title="Join a game" subtitle="Pick a table that still has cards." onBack={() => onView("form")} loading={loading.games}>
+        <div className="grid gap-2">
+          {games.map((game) => {
+            const noCards = game.cardsLeft === 0;
+            const canDelete = noCards || game.owner === setup.playerName;
+            const active = activePlayers(game);
+            return (
+              <div key={game._id} className={cn("list-row", noCards && "opacity-50")}>
+                <button className="flex min-w-0 flex-1 items-center gap-3 text-left" disabled={noCards} onClick={() => onChooseExistingGame(game)}>
+                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-gold/15 text-gold"><Spade size={18} /></span>
+                  <span className="min-w-0">
+                    <span className={cn("block truncate font-semibold text-white", noCards && "line-through")}>{game.name}</span>
+                    <span className="block truncate text-sm text-emerald-100/60">
+                      {game.owner} · {noCards ? "finished" : `${game.cardsLeft} cards left`}{active.length ? ` · ${active.join(", ")}` : ""}
+                    </span>
+                  </span>
+                </button>
+                {canDelete && (
+                  <Button size="icon" variant="ghost" onClick={() => onDeleteGame(game._id)} aria-label={`Delete ${game.name}`}>
+                    <Trash2 size={16} />
+                  </Button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {!loading.games && games.length === 0 && <Empty>No games yet. Start a new one.</Empty>}
+      </Sheet>
     );
   }
 
   if (view === "gamePlayers") {
+    const others = players.filter((player) => player.name !== setup.playerName);
     return (
-      <ListPanel title="Choose players" loading={loading.players} onBack={() => onView("form")} backLabel="Done">
-        {players.filter((player) => player.name !== setup.playerName).map((player) => {
-          const checked = setup.extraPlayers.includes(player.name);
-          return (
-            <label key={player._id} className="list-row list-row-check cursor-pointer">
-              <input
-                className="checkbox"
-                type="checkbox"
-                checked={checked}
-                onChange={(event) => onSetupChange((state) => ({
-                  ...state,
-                  extraPlayers: event.target.checked
-                    ? [...state.extraPlayers, player.name]
-                    : state.extraPlayers.filter((name) => name !== player.name)
-                }))}
-              />
-              <span className="min-w-0 font-medium">
-                {player.name}
-                {(player.firstName || player.surname) && <span className="font-normal text-slate-500"> - {player.firstName} {player.surname}</span>}
-              </span>
-            </label>
-          );
-        })}
-      </ListPanel>
+      <Sheet title="Invite players" subtitle={`${setup.extraPlayers.length} selected`} onBack={() => onView("form")} backLabel="Done" loading={loading.players}>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {others.map((player) => {
+            const checked = setup.extraPlayers.includes(player.name);
+            return (
+              <label key={player._id} className={cn("list-row cursor-pointer", checked && "is-selected")}>
+                <input
+                  className="sr-only"
+                  type="checkbox"
+                  checked={checked}
+                  onChange={(event) => onSetupChange((state) => ({
+                    ...state,
+                    extraPlayers: event.target.checked
+                      ? [...state.extraPlayers, player.name]
+                      : state.extraPlayers.filter((name) => name !== player.name)
+                  }))}
+                />
+                <Avatar name={player.name} />
+                <PlayerName player={player} />
+                <span className={cn("check-dot ml-auto", checked && "is-checked")}>{checked && <Check size={14} strokeWidth={3} />}</span>
+              </label>
+            );
+          })}
+        </div>
+        {!loading.players && others.length === 0 && <Empty>No one else to invite yet.</Empty>}
+      </Sheet>
     );
   }
 
+  const isNew = setup.mode !== "existing";
+
   return (
-    <Panel title="New Game" icon={<Beer size={22} />}>
-      <div className="grid gap-5">
-        <SetupStep title="1. Create a new or select an existing player">
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
+      <section className="grid gap-4">
+        <Hero />
+
+        <SetupCard step={1} title="Player" done={Boolean(setup.playerName)}>
+          {setup.playerName ? (
+            <div className="flex items-center gap-3">
+              <Avatar name={setup.playerName} size="lg" />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm text-emerald-100/60">Playing as</p>
+                <p className="truncate font-display text-xl font-bold text-white">{setup.playerName}</p>
+              </div>
+              <Button variant="secondary" size="sm" onClick={onOpenPlayerList}>Change</Button>
+            </div>
+          ) : (
+            <p className="text-sm text-emerald-100/70">Create a new player or pick an existing one.</p>
+          )}
           <div className="grid grid-cols-2 gap-2">
             <Button variant="secondary" onClick={() => onView("newPlayer")}><UserPlus size={16} /> New player</Button>
-            <Button variant="secondary" onClick={onOpenPlayerList}><Search size={16} /> Existing</Button>
+            <Button variant="secondary" onClick={onOpenPlayerList}><Users size={16} /> Existing</Button>
           </div>
-          <Readout label="Player" value={setup.playerName || "No player"} selected={Boolean(setup.playerName)} />
-        </SetupStep>
+        </SetupCard>
 
-        <SetupStep title="2. Create a new or select an existing game">
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant={setup.mode === "new" ? "default" : "secondary"} onClick={onChooseNewGame}><Plus size={16} /> New game</Button>
-            <Button variant={setup.mode === "existing" ? "default" : "secondary"} onClick={onOpenGameList}><Search size={16} /> Existing</Button>
+        <SetupCard step={2} title="Game" done={isNew || Boolean(setup.selectedGameName)}>
+          <div className="segmented">
+            <button className={cn(isNew && "is-active")} onClick={onChooseNewGame}><Plus size={16} /> New game</button>
+            <button className={cn(!isNew && "is-active")} onClick={onOpenGameList}><LogIn size={16} /> Join game</button>
           </div>
-          {setup.mode === "new" ? (
-            <Field label="Game">
+          {isNew ? (
+            <Field label="Table name">
               <input
                 className="input"
-                placeholder="Optional game name"
+                placeholder="Optional, e.g. Friday night"
                 value={setup.gameName}
                 onChange={(event) => onSetupChange((state) => ({...state, gameName: event.target.value}))}
               />
             </Field>
           ) : (
-            <Readout label="Game" value={setup.selectedGameName || "No game"} selected={Boolean(setup.selectedGameName)} />
+            <button className="list-row is-selected" onClick={onOpenGameList}>
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-gold/15 text-gold"><Spade size={18} /></span>
+              <span className="min-w-0 text-left">
+                <span className="block text-sm text-emerald-100/60">Joining</span>
+                <span className="block truncate font-semibold text-white">{setup.selectedGameName || "Choose a game"}</span>
+              </span>
+              <ChevronRight className="ml-auto text-emerald-100/50" size={18} />
+            </button>
           )}
-        </SetupStep>
+        </SetupCard>
 
-        {setup.mode === "new" && (
+        {isNew && (
           <>
-            <SetupStep title="3. Choose other players to join">
-              <Button variant="secondary" onClick={onOpenGamePlayerList}><Users size={16} /> Choose players</Button>
-              {setup.extraPlayers.length > 0 && <p className="text-sm text-slate-500">{setup.extraPlayers.join(", ")}</p>}
-            </SetupStep>
+            <SetupCard step={3} title="Invite players" optional>
+              <button className="list-row" onClick={onOpenGamePlayerList}>
+                <div className="flex -space-x-2">
+                  {setup.extraPlayers.length === 0 && <span className="grid size-9 place-items-center rounded-full border border-dashed border-white/30 text-emerald-100/60"><Plus size={16} /></span>}
+                  {setup.extraPlayers.slice(0, 5).map((name) => <Avatar key={name} name={name} ring />)}
+                </div>
+                <span className="min-w-0 truncate text-left text-sm text-emerald-50">
+                  {setup.extraPlayers.length ? setup.extraPlayers.join(", ") : "Choose who's joining you"}
+                </span>
+                <ChevronRight className="ml-auto shrink-0 text-emerald-100/50" size={18} />
+              </button>
+            </SetupCard>
 
-            <SetupStep title="4. What are you drinking?">
-              <div className="grid gap-2 sm:grid-cols-2">
-                {drinkOptions.map((option) => (
-                  <label key={option.id} className="choice">
-                    <input
-                      type="radio"
-                      name="drink"
-                      checked={setup.drinkChoice === option.id}
-                      onChange={() => onSetupChange((state) => ({...state, drinkChoice: option.id, drinkType: option.value}))}
-                    />
-                    {option.label}
-                  </label>
-                ))}
+            <SetupCard step={4} title="What are you drinking?">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+                {drinkOptions.map((option) => {
+                  const Icon = drinkIcons[option.id] || Beer;
+                  const selected = setup.drinkChoice === option.id;
+                  return (
+                    <label key={option.id} className={cn("drink-tile", selected && "is-selected")}>
+                      <input
+                        className="sr-only"
+                        type="radio"
+                        name="drink"
+                        checked={selected}
+                        onChange={() => onSetupChange((state) => ({...state, drinkChoice: option.id, drinkType: option.value}))}
+                      />
+                      <Icon size={26} strokeWidth={1.75} />
+                      <span className="font-semibold">{option.label}</span>
+                      <span className="text-xs opacity-70">by the {option.value}</span>
+                    </label>
+                  );
+                })}
               </div>
-            </SetupStep>
+            </SetupCard>
 
-            <SetupStep title="5. Select other game options">
+            <SetupCard step={5} title="House rules">
               <div className="grid gap-2 sm:grid-cols-2">
-                {[
-                  ["playAsAnyone", "Play as anyone"],
-                  ["betAnyCard", "Bet on any card"],
-                  ["removeCards", "Remove played cards"],
-                  ["limitBetsToOne", "Limit bets to 1"],
-                  ["wholePack", "Use the whole pack"]
-                ].map(([key, label]) => (
-                  <label key={key} className="choice">
+                {gameOptions.map(([key, label, hint]) => (
+                  <label key={key} className="toggle-row">
+                    <span className="min-w-0">
+                      <span className="block font-semibold text-white">{label}</span>
+                      <span className="block text-xs text-emerald-100/60">{hint}</span>
+                    </span>
                     <input
+                      className="switch"
                       type="checkbox"
+                      role="switch"
                       checked={setup.options[key]}
                       onChange={(event) => onSetupChange((state) => ({
                         ...state,
                         options: {...state.options, [key]: event.target.checked}
                       }))}
                     />
-                    {label}
                   </label>
                 ))}
               </div>
-            </SetupStep>
+            </SetupCard>
           </>
         )}
+      </section>
 
-        <Button className="w-full" disabled={loading.game} onClick={onStart}>
-          {loading.game ? <Loader2 className="animate-spin" size={16} /> : <Check size={16} />}
-          {setup.mode === "existing" ? "Join game" : "Start game"}
+      <aside className="glass z-10 grid gap-4 p-5 lg:sticky lg:top-24">
+        <div className="hidden lg:block">
+          <p className="eyebrow">Ready?</p>
+          <h2 className="font-display text-2xl font-bold text-white">{isNew ? "Deal a new table" : "Take a seat"}</h2>
+        </div>
+        <dl className="hidden gap-2 text-sm lg:grid">
+          <SummaryRow label="Player" value={setup.playerName || "Not chosen"} muted={!setup.playerName} />
+          <SummaryRow label="Game" value={isNew ? (setup.gameName || "New game") : (setup.selectedGameName || "Not chosen")} muted={!isNew && !setup.selectedGameName} />
+          {isNew && <SummaryRow label="Players" value={`${setup.extraPlayers.length + (setup.playerName ? 1 : 0)}`} />}
+          {isNew && <SummaryRow label="Drinking" value={drinkOptions.find((option) => option.id === setup.drinkChoice)?.label} />}
+        </dl>
+        <Button size="lg" className="w-full" disabled={loading.game} onClick={onStart}>
+          {loading.game ? <Loader2 className="animate-spin" size={18} /> : <Play size={18} />}
+          {isNew ? "Start game" : "Join game"}
         </Button>
         {hasActiveGame && (
           <Button className="w-full" variant="secondary" onClick={onCancelMenu}>
-            <ArrowLeft size={16} /> Back to game
+            <ArrowLeft size={16} /> Back to current game
           </Button>
         )}
-      </div>
-    </Panel>
+      </aside>
+    </div>
   );
 }
 
-function GameScreen({game, currentBet, maxBet, canPlay, canBet, cardAnimation, onBet, onPlay, onBack, onLeave}) {
-  const card = cardAnimation ? (cardAnimation.revealing ? cardAnimation.to : cardAnimation.from) : game.currentCard;
-  const displayStatus = cardAnimation ? (cardAnimation.revealing ? cardAnimation.status : undefined) : game.status;
-  const resultClass = displayStatus === true ? "bg-emerald-100" : displayStatus === false ? "bg-red-100" : "bg-white";
-
+function Hero() {
   return (
-    <section className="grid gap-4">
-      <div className="status-bar">
-        {game.cardsLeft === 0 ? <strong>GAME OVER</strong> : <span><strong>{game.currentPlayerName}</strong> guess higher or lower</span>}
+    <div className="hero">
+      <div className="relative z-10 max-w-md sm:w-[calc(100%-14rem)]">
+        <p className="eyebrow">Drinking game</p>
+        <h1 className="font-display text-3xl leading-[1.05] font-extrabold text-white sm:text-4xl">
+          Guess correctly or you must <span className="text-gold">Drink!</span>
+        </h1>
+        <p className="mt-3 text-sm text-emerald-100/70 sm:text-base">Guess if the next card is higher or lower. Get it wrong and you drink for every card on the table.</p>
       </div>
-
-      <div className="rounded-md border bg-white p-3 shadow-sm">
-        <div className="mb-3 h-12">
-          {canBet && (
-            <label className="grid gap-2 text-sm font-medium">
-              Bet: {currentBet}
-              <input type="range" min="0" max={maxBet} value={currentBet} onChange={(event) => onBet(Number(event.target.value))} />
-            </label>
-          )}
-        </div>
-
-        <div className={cn("grid min-h-[320px] place-items-center rounded-md border transition-colors", resultClass)}>
-          {card && <CardFace card={card} spinning={Boolean(cardAnimation)} />}
-        </div>
-
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          <Button disabled={!canPlay} onClick={() => onPlay(true)}><ArrowUp size={18} /> Higher</Button>
-          <Button disabled={!canPlay} variant="secondary" onClick={() => onPlay(false)}><ArrowDown size={18} /> Lower</Button>
-        </div>
-      </div>
-
-      <div className="footer-bar">
-        <Button variant="secondary" onClick={onBack}><ArrowLeft size={16} /> Back</Button>
-        <Button variant="destructive" onClick={onLeave}>Quit game</Button>
-        <div className="stat-pill">Bet: {game.bet}</div>
-        <div className="stat-pill">{game.cardsLeft} {game.cardsLeft === 1 ? "card" : "cards"}</div>
-      </div>
-    </section>
-  );
-}
-
-function ScoresScreen({game, players, selectedPlayer, onSelectPlayer, onCopyLinks, onCopyPlayer}) {
-  if (!game) {
-    return <Panel title="Scores"><p className="text-center font-semibold text-slate-500">No Game In Progress</p></Panel>;
-  }
-
-  if (selectedPlayer) {
-    const stats = selectedPlayer.stats || {};
-    return (
-      <Panel title={selectedPlayer.name}>
-        <div className="grid gap-3 text-sm">
-          <Stat label="Guesses made" value={stats.guesses?.length || 0} />
-          <Stat label="Correct guesses" value={stats.numCorrectGuesses || 0} />
-          <Stat label="Incorrect guesses" value={stats.numIncorrectGuesses || 0} />
-          <Stat label="Percentage correct" value={`${stats.percentageCorrect || "0.0"}%`} />
-          <Stat label="Most correct guesses in a row" value={stats.correctGuessStreak || 0} />
-          <Stat label="Most incorrect guesses in a row" value={stats.incorrectGuessStreak || 0} />
-          <Stat label={`Most ${game.drinkType}s drank`} value={stats.fingersDrank || 0} />
-          <Button variant="secondary" onClick={() => onSelectPlayer(null)}><ArrowLeft size={16} /> Back</Button>
-        </div>
-      </Panel>
-    );
-  }
-
-  return (
-    <Panel title={gameLabel(game)}>
-      <div className="mb-3">
-        <Button variant="secondary" onClick={onCopyLinks}><Copy size={16} /> Copy joining links</Button>
-      </div>
-      <div className="overflow-x-auto">
-        <table className="score-table">
-          <tbody>
-            {players.map((player, index) => (
-              <tr key={player.name} className={!player.active ? "opacity-60" : undefined}>
-                <td className="rank-cell">{index + 1}.</td>
-                <th>
-                  <button className="player-chip" onClick={() => onSelectPlayer(player)}>
-                    {game.cardsLeft === 0 && index === 0 ? <Crown size={14} /> : <Trophy size={14} />}
-                    {player.name}
-                  </button>
-                </th>
-                <td>
-                  <Button size="icon" variant="ghost" onClick={() => onCopyPlayer(player.name)} aria-label={`Copy ${player.name} joining link`}>
-                    <Copy size={16} />
-                  </Button>
-                </td>
-                {(player.stats?.guesses || []).map((correct, guessIndex) => (
-                  <td key={guessIndex} className={correct ? "guess-correct" : "guess-incorrect"}>{guessIndex + 1}</td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </Panel>
-  );
-}
-
-function DrinkersScreen({state, loading, onSort, onPage, onReload}) {
-  const columns = [
-    ["name", "Name", "asc"],
-    ["maxFingers", "Fingers drank", "desc"],
-    ["maxCorrect", "Correct guesses", "desc"],
-    ["maxIncorrect", "Incorrect guesses", "desc"]
-  ];
-
-  return (
-    <Panel title="Top Drinkers">
-      <div className="overflow-x-auto">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>#</th>
-              {columns.map(([key, label, defaultDir]) => (
-                <th key={key}>
-                  <button onClick={() => onSort(key, state.orderBy === key && state.dir === "desc" ? "asc" : defaultDir)}>
-                    {label}
-                  </button>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {state.players.map((player, index) => (
-              <tr key={player._id}>
-                <td>{state.start + index + 1}</td>
-                <td>{player.name}</td>
-                <td>{player.maxFingers}</td>
-                <td>{player.maxCorrect}</td>
-                <td>{player.maxIncorrect}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {loading && <div className="grid place-items-center py-6"><Loader2 className="animate-spin" /></div>}
-      <div className="mt-4 grid grid-cols-3 gap-2">
-        <Button variant="secondary" disabled={state.start === 0} onClick={() => onPage(-1)}><ArrowLeft size={16} /> Prev</Button>
-        <Button variant="secondary" onClick={onReload}><RefreshCw size={16} /> Reload</Button>
-        <Button disabled={state.start + 15 >= state.total} onClick={() => onPage(1)}>Next <ArrowRight size={16} /></Button>
-      </div>
-    </Panel>
-  );
-}
-
-function DrinkDialog({details, onClose}) {
-  return (
-    <div className="fixed inset-0 z-40 grid place-items-center bg-slate-950/50 p-4">
-      <div className="w-full max-w-sm rounded-md bg-white p-4 text-center shadow-xl">
-        <div className="mb-3 flex items-center justify-center gap-2 text-lg font-semibold">
-          <Beer className="text-amber-600" /> Drink
-        </div>
-        <img className="mx-auto size-56 rounded-md object-cover" src={details.image} alt="" />
-        <p className="my-4 text-lg">
-          <strong>{details.playerName}</strong> you must drink<br />
-          <span className="text-2xl font-bold text-red-600">{details.amount > 0 ? drinkText(details.amount, details.type) : "\u00a0"}</span>
-        </p>
-        <Button className="w-full" onClick={onClose}><Check size={16} /> Drinking complete</Button>
+      <div className="hero-cards" aria-hidden="true">
+        <PlayingCard card={{value: 14, suit: "spades"}} className="hero-card hero-card-1" />
+        <PlayingCard card={{value: 12, suit: "hearts"}} className="hero-card hero-card-2" />
+        <PlayingCard card={{value: 7, suit: "diamonds"}} className="hero-card hero-card-3" />
       </div>
     </div>
   );
 }
 
-function Panel({title, icon, children}) {
+function SetupCard({step, title, done, optional, children}) {
   return (
-    <section className="rounded-md border border-slate-200 bg-white p-4 shadow-sm">
-      <h1 className="mb-4 flex items-center justify-center gap-2 text-lg font-semibold">{icon}{title}</h1>
+    <section className="glass grid gap-4 p-4 sm:p-5">
+      <header className="flex items-center gap-3">
+        <span className={cn("step-badge", done && "is-done")}>{done ? <Check size={14} strokeWidth={3} /> : step}</span>
+        <h2 className="font-display text-lg font-bold text-white">{title}</h2>
+        {optional && <span className="ml-auto text-xs font-medium tracking-wide text-emerald-100/50 uppercase">Optional</span>}
+      </header>
       {children}
     </section>
   );
 }
 
-function ListPanel({title, loading, onBack, backLabel = "Back", children}) {
+function SummaryRow({label, value, muted}) {
   return (
-    <Panel title={title}>
-      <Button className="mb-3 w-full" variant="secondary" onClick={onBack}><ArrowLeft size={16} /> {backLabel}</Button>
-      <div className="grid gap-2">
-        {loading ? <Loader2 className="mx-auto my-8 animate-spin" /> : children}
-      </div>
-      <Button className="mt-3 w-full" variant="secondary" onClick={onBack}><ArrowLeft size={16} /> {backLabel}</Button>
-    </Panel>
+    <div className="flex items-center justify-between gap-4 border-b border-white/5 pb-2 last:border-0">
+      <dt className="text-emerald-100/60">{label}</dt>
+      <dd className={cn("truncate font-semibold", muted ? "text-emerald-100/40" : "text-white")}>{value}</dd>
+    </div>
   );
 }
 
-function SetupStep({title, children}) {
-  return <section className="grid gap-3 border-b border-slate-200 pb-4 last:border-0 last:pb-0"><h2 className="font-semibold">{title}</h2>{children}</section>;
+/* ------------------------------------------------------------------ */
+/* Game                                                                */
+/* ------------------------------------------------------------------ */
+
+function GameScreen({game, players, loggedInPlayer, currentBet, maxBet, canPlay, canBet, cardAnimation, cardLane, onBet, onPlay, onBack, onLeave, onShowScores}) {
+  const displayStatus = cardAnimation ? (cardAnimation.revealing ? cardAnimation.status : undefined) : game.status;
+  const gameOver = game.cardsLeft === 0;
+  const isMyTurn = game.currentPlayerName === loggedInPlayer;
+  const waiting = !gameOver && !canPlay && !cardAnimation;
+  const cardsPlayed = players.reduce((total, player) => total + (player.stats?.guesses?.length || 0), 0);
+  const totalCards = cardsPlayed + (game.cardsLeft || 0);
+  const leader = players[0];
+
+  return (
+    <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-6">
+      <div className={cn("felt", displayStatus === true && "is-win", displayStatus === false && "is-lose")}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="eyebrow">{game.name}</p>
+            <h1 className="truncate font-display text-2xl font-extrabold text-white sm:text-3xl">
+              {gameOver ? "Game over" : isMyTurn ? "Your turn" : `${game.currentPlayerName}'s turn`}
+            </h1>
+            <p className="mt-1 text-sm text-emerald-100/70">
+              {gameOver
+                ? leader ? `${leader.name} takes the crown.` : "That's the deck."
+                : waiting ? `Waiting for ${game.currentPlayerName}…` : "Is the next card higher or lower?"}
+            </p>
+          </div>
+          <div className="flex shrink-0 gap-2">
+            <TablePill icon={<Layers size={14} />} label={gameOver ? "No cards" : `${game.cardsLeft} left`} />
+            <TablePill icon={<Coins size={14} />} label={`Pot ${game.bet}`} highlight={game.bet > 0} />
+          </div>
+        </div>
+
+        <div className="relative grid flex-1 place-items-center py-6 sm:py-10">
+          <ResultBadge status={displayStatus} />
+          {gameOver ? (
+            <div className="grid place-items-center gap-4 text-center">
+              <div className="grid size-24 place-items-center rounded-full bg-gold/15 text-gold"><Crown size={48} /></div>
+              <Button variant="secondary" onClick={onShowScores}><ListOrdered size={16} /> See final scores</Button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-4 sm:gap-8">
+              <DeckStack count={game.cardsLeft} />
+              <CardLane game={game} cardLane={cardLane} cardAnimation={cardAnimation} />
+            </div>
+          )}
+        </div>
+
+        {!gameOver && (
+          <div className="grid gap-4">
+            <div className={cn("bet-row", !canBet && "is-disabled")}>
+              <span className="text-sm font-semibold text-emerald-50">
+                {canBet ? <>Raise the stakes <span className="text-emerald-100/60">· +{currentBet}</span></> : "Bets open on 6 to 10"}
+              </span>
+              <div className="flex gap-1.5 sm:gap-2">
+                {Array.from({length: maxBet + 1}, (_, value) => (
+                  <button
+                    key={value}
+                    className={cn("chip", `chip-${value}`, currentBet === value && "is-active")}
+                    disabled={!canBet}
+                    onClick={() => onBet(value)}
+                    aria-pressed={currentBet === value}
+                    aria-label={`Bet ${value}`}
+                  >
+                    {value}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <button className="guess-btn guess-higher" disabled={!canPlay} onClick={() => onPlay(true)}>
+                <ArrowUp size={28} strokeWidth={2.5} />
+                <span>Higher</span>
+              </button>
+              <button className="guess-btn guess-lower" disabled={!canPlay} onClick={() => onPlay(false)}>
+                <ArrowDown size={28} strokeWidth={2.5} />
+                <span>Lower</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <aside className="grid content-start gap-4">
+        <div className="glass p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="font-display text-lg font-bold text-white">Table</h2>
+            <span className="text-xs text-emerald-100/60">{players.filter((player) => player.active).length} playing</span>
+          </div>
+          <ul className="grid gap-1.5">
+            {players.map((player, index) => {
+              const stats = player.stats || {};
+              const isTurn = !gameOver && player.name === game.currentPlayerName;
+              return (
+                <li key={player.name} className={cn("seat", isTurn && "is-turn", !player.active && "opacity-40")}>
+                  <span className="w-5 text-center text-xs font-bold text-emerald-100/50">{index + 1}</span>
+                  <Avatar name={player.name} size="sm" />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1.5 truncate font-semibold text-white">
+                      {player.name}
+                      {player.name === loggedInPlayer && <span className="text-xs font-medium text-emerald-100/50">you</span>}
+                      {gameOver && index === 0 && <Crown size={14} className="text-gold" />}
+                    </span>
+                    <span className="block text-xs text-emerald-100/60">
+                      {stats.numCorrectGuesses || 0} right · {stats.fingersDrank || 0} {game.drinkType}{stats.fingersDrank === 1 ? "" : "s"}
+                    </span>
+                  </span>
+                  {isTurn && <span className="turn-dot" aria-label="Current turn" />}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+
+        <div className="glass grid gap-3 p-4">
+          <ProgressBar value={totalCards ? 1 - (game.cardsLeft || 0) / totalCards : 1} label={`${game.cardsLeft} cards to go`} />
+          <div className="grid grid-cols-2 gap-2 text-sm">
+            <InfoTile label="Drinking" value={`${game.drinkType}s`} />
+            <InfoTile label="Max bet" value={maxBet} />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="secondary" onClick={onBack}><LayoutGrid size={16} /> Menu</Button>
+          <Button variant="destructive" onClick={onLeave}><LogOut size={16} /> Leave</Button>
+        </div>
+      </aside>
+    </section>
+  );
+}
+
+function ResultBadge({status}) {
+  if (status !== true && status !== false) return null;
+  return (
+    <div key={String(status)} className={cn("result-badge", status ? "is-win" : "is-lose")}>
+      {status ? <><Check size={16} strokeWidth={3} /> Correct!</> : <><X size={16} strokeWidth={3} /> Wrong. Drink!</>}
+    </div>
+  );
+}
+
+function DeckStack({count}) {
+  if (!count) return null;
+  return (
+    <div className="deck-stack hidden sm:block" aria-label={`${count} cards in the deck`}>
+      <div className="card-back" />
+      <div className="card-back" />
+      <div className="card-back" />
+    </div>
+  );
+}
+
+function TablePill({icon, label, highlight}) {
+  return <span className={cn("table-pill", highlight && "is-highlight")}>{icon}{label}</span>;
+}
+
+function InfoTile({label, value}) {
+  return (
+    <div className="rounded-xl bg-black/20 px-3 py-2">
+      <p className="text-xs text-emerald-100/60">{label}</p>
+      <p className="font-semibold text-white capitalize">{value}</p>
+    </div>
+  );
+}
+
+function ProgressBar({value, label}) {
+  const pct = Math.round(Math.max(0, Math.min(1, value)) * 100);
+  return (
+    <div>
+      <div className="mb-1.5 flex justify-between text-xs text-emerald-100/60"><span>Deck</span><span>{label}</span></div>
+      <div className="h-2 overflow-hidden rounded-full bg-black/30">
+        <div className="h-full rounded-full bg-linear-to-r from-gold to-amber-300 transition-all duration-700" style={{width: `${pct}%`}} />
+      </div>
+    </div>
+  );
+}
+
+function CardLane({game, cardLane, cardAnimation}) {
+  if (cardAnimation) {
+    const hasLeftCard = Boolean(cardAnimation.left);
+    return (
+      <div className={cn("card-window", hasLeftCard ? "card-window-pair" : "card-window-first")}>
+        <div className={cn("card-track", hasLeftCard ? "card-track-slide" : "card-track-first")}>
+          {hasLeftCard && <CardFace card={cardAnimation.left} previous />}
+          {cardAnimation.from && <CardFace card={cardAnimation.from} />}
+          {cardAnimation.to && <CardFace card={cardAnimation.to} entering revealAfterSlide={hasLeftCard} />}
+        </div>
+      </div>
+    );
+  }
+
+  const current = cardLane.current || game.currentCard;
+  const cards = cardLane.left ? [cardLane.left, current] : [current].filter(Boolean);
+
+  return (
+    <div className={cn("card-window", cards.length > 1 ? "card-window-pair" : "card-window-single")}>
+      <div className="card-track">
+        {cards.map((card, index) => (
+          <CardFace key={`${card.suit}-${card.value}-${index}`} card={card} previous={cards.length > 1 && index === 0} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Scores                                                              */
+/* ------------------------------------------------------------------ */
+
+function ScoresScreen({game, players, selectedPlayer, onSelectPlayer, onCopyLinks, onCopyPlayer, onPlay}) {
+  if (!game) {
+    return (
+      <div className="glass grid place-items-center gap-4 px-6 py-16 text-center">
+        <div className="grid size-16 place-items-center rounded-full bg-white/5 text-emerald-100/60"><ListOrdered size={28} /></div>
+        <div>
+          <h1 className="font-display text-2xl font-bold text-white">No game in progress</h1>
+          <p className="mt-1 text-emerald-100/60">Start or join a game to see the scoreboard.</p>
+        </div>
+        <Button onClick={onPlay}><Play size={16} /> Go to the table</Button>
+      </div>
+    );
+  }
+
+  if (selectedPlayer) {
+    const stats = selectedPlayer.stats || {};
+    const pct = Number(stats.percentageCorrect || 0);
+    return (
+      <div className="mx-auto grid max-w-2xl gap-4">
+        <button className="flex items-center gap-2 text-sm font-semibold text-emerald-100/70 hover:text-white" onClick={() => onSelectPlayer(null)}>
+          <ArrowLeft size={16} /> Scoreboard
+        </button>
+        <div className="glass grid gap-6 p-6">
+          <div className="flex items-center gap-4">
+            <Avatar name={selectedPlayer.name} size="xl" />
+            <div>
+              <h1 className="font-display text-3xl font-extrabold text-white">{selectedPlayer.name}</h1>
+              <p className="text-emerald-100/60">{stats.guesses?.length || 0} guesses in {game.name}</p>
+            </div>
+            <div className="ml-auto text-right">
+              <p className="font-display text-4xl font-extrabold text-gold">{pct.toFixed(0)}%</p>
+              <p className="text-xs text-emerald-100/60">correct</p>
+            </div>
+          </div>
+          <GuessStrip guesses={stats.guesses || []} />
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <BigStat label="Correct" value={stats.numCorrectGuesses || 0} tone="win" />
+            <BigStat label="Wrong" value={stats.numIncorrectGuesses || 0} tone="lose" />
+            <BigStat label={`${capitalise(game.drinkType)}s drunk`} value={stats.fingersDrank || 0} tone="gold" />
+            <BigStat label="Best streak" value={stats.correctGuessStreak || 0} />
+            <BigStat label="Worst streak" value={stats.incorrectGuessStreak || 0} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="eyebrow">Scoreboard</p>
+          <h1 className="font-display text-3xl font-extrabold text-white">{game.name}</h1>
+        </div>
+        <Button variant="secondary" onClick={onCopyLinks}><Share2 size={16} /> Copy invite links</Button>
+      </div>
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {players.map((player, index) => {
+          const stats = player.stats || {};
+          return (
+            <div key={player.name} className={cn("glass grid gap-3 p-4", !player.active && "opacity-50")}>
+              <div className="flex items-center gap-3">
+                <span className={cn("rank-badge", index === 0 && "is-first")}>{index === 0 && game.cardsLeft === 0 ? <Crown size={14} /> : index + 1}</span>
+                <button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => onSelectPlayer(player)}>
+                  <Avatar name={player.name} />
+                  <span className="min-w-0">
+                    <span className="block truncate font-semibold text-white">{player.name}</span>
+                    <span className="block text-xs text-emerald-100/60">
+                      {stats.numCorrectGuesses || 0}/{stats.guesses?.length || 0} right · {stats.fingersDrank || 0} {game.drinkType}s
+                    </span>
+                  </span>
+                </button>
+                <Button size="icon" variant="ghost" onClick={() => onCopyPlayer(player.name)} aria-label={`Copy ${player.name} joining link`}>
+                  <Copy size={16} />
+                </Button>
+              </div>
+              <GuessStrip guesses={stats.guesses || []} compact />
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function GuessStrip({guesses, compact}) {
+  if (!guesses.length) return <p className="text-xs text-emerald-100/40">No guesses yet</p>;
+  return (
+    <div className={cn("flex flex-wrap", compact ? "gap-1" : "gap-1.5")}>
+      {guesses.map((correct, index) => (
+        <span
+          key={index}
+          title={`Guess ${index + 1}: ${correct ? "correct" : "wrong"}`}
+          className={cn("guess-pip", correct ? "is-win" : "is-lose", compact && "is-compact")}
+        >
+          {!compact && index + 1}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function BigStat({label, value, tone}) {
+  return (
+    <div className="rounded-2xl bg-black/20 p-4">
+      <p className={cn("font-display text-3xl font-extrabold", tone === "win" ? "text-emerald-300" : tone === "lose" ? "text-rose-300" : tone === "gold" ? "text-gold" : "text-white")}>{value}</p>
+      <p className="text-xs text-emerald-100/60">{label}</p>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Leaderboard                                                         */
+/* ------------------------------------------------------------------ */
+
+function DrinkersScreen({state, loading, onSort, onPage, onReload}) {
+  const columns = [
+    ["maxFingers", "Drunk", "desc"],
+    ["maxCorrect", "Right", "desc"],
+    ["maxIncorrect", "Wrong", "desc"],
+    ["name", "Name", "asc"]
+  ];
+  const showPodium = state.start === 0 && state.orderBy === "maxFingers" && state.dir === "desc" && state.players.length >= 3;
+  const rows = showPodium ? state.players.slice(3) : state.players;
+  const firstRank = showPodium ? 4 : state.start + 1;
+
+  return (
+    <div className="grid gap-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="eyebrow">Hall of fame</p>
+          <h1 className="font-display text-3xl font-extrabold text-white">Top drinkers</h1>
+        </div>
+        <Button variant="secondary" size="icon" onClick={onReload} aria-label="Reload"><RefreshCw size={16} className={cn(loading && "animate-spin")} /></Button>
+      </div>
+
+      <div className="segmented max-w-md">
+        {columns.map(([key, label, defaultDir]) => (
+          <button
+            key={key}
+            className={cn(state.orderBy === key && "is-active")}
+            onClick={() => onSort(key, state.orderBy === key ? (state.dir === "desc" ? "asc" : "desc") : defaultDir)}
+          >
+            {label}
+            {state.orderBy === key && (state.dir === "desc" ? <ArrowDown size={14} /> : <ArrowUp size={14} />)}
+          </button>
+        ))}
+      </div>
+
+      {showPodium && (
+        <div className="podium">
+          {[1, 0, 2].map((index) => {
+            const player = state.players[index];
+            return (
+              <div key={player._id} className={cn("podium-step", `podium-${index + 1}`)}>
+                {index === 0 && <Crown className="text-gold" size={28} />}
+                <Avatar name={player.name} size={index === 0 ? "xl" : "lg"} ring />
+                <p className="mt-2 max-w-full truncate font-semibold text-white">{player.name}</p>
+                <p className="font-display text-2xl font-extrabold text-gold">{player.maxFingers}</p>
+                <div className="podium-block">{index + 1}</div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="glass overflow-hidden">
+        <ul className="divide-y divide-white/5">
+          {rows.map((player, index) => (
+            <li key={player._id} className="flex items-center gap-3 px-4 py-3">
+              <span className="w-6 text-right text-sm font-bold text-emerald-100/50">{firstRank + index}</span>
+              <Avatar name={player.name} size="sm" />
+              <span className="min-w-0 flex-1 truncate font-semibold text-white">{player.name}</span>
+              <span className="grid grid-cols-3 gap-3 text-right text-sm tabular-nums sm:gap-6">
+                <span className={cn("w-10", state.orderBy === "maxFingers" ? "text-gold" : "text-emerald-100/70")} title="Drunk">{player.maxFingers}</span>
+                <span className={cn("w-10", state.orderBy === "maxCorrect" ? "text-emerald-300" : "text-emerald-100/70")} title="Right">{player.maxCorrect}</span>
+                <span className={cn("w-10", state.orderBy === "maxIncorrect" ? "text-rose-300" : "text-emerald-100/70")} title="Wrong">{player.maxIncorrect}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+        {!loading && state.players.length === 0 && <Empty>No drinkers yet.</Empty>}
+        {loading && state.players.length === 0 && <div className="grid place-items-center py-10"><Loader2 className="animate-spin text-emerald-100/60" /></div>}
+      </div>
+
+      <div className="flex items-center justify-between gap-2">
+        <Button variant="secondary" disabled={state.start === 0} onClick={() => onPage(-1)}><ArrowLeft size={16} /> Prev</Button>
+        <span className="text-sm text-emerald-100/60">
+          {state.total ? `${state.start + 1}–${Math.min(state.start + 15, state.total)} of ${state.total}` : ""}
+        </span>
+        <Button variant="secondary" disabled={state.start + 15 >= state.total} onClick={() => onPage(1)}>Next <ArrowRight size={16} /></Button>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Shared bits                                                         */
+/* ------------------------------------------------------------------ */
+
+function DrinkDialog({details, onClose}) {
+  return (
+    <div className="dialog-backdrop" role="dialog" aria-modal="true" aria-labelledby="drink-title">
+      <div className="dialog">
+        <div className="relative h-48 overflow-hidden sm:h-56">
+          <img className="size-full object-cover" src={details.image} alt="" />
+          <div className="absolute inset-0 bg-linear-to-t from-[#0b1f17] via-[#0b1f17]/30 to-transparent" />
+          <span className="absolute top-4 left-4 inline-flex items-center gap-1.5 rounded-full bg-rose-500 px-3 py-1 text-xs font-bold tracking-wide text-white uppercase">
+            <X size={14} strokeWidth={3} /> Wrong call
+          </span>
+        </div>
+        <div className="grid gap-5 p-6 text-center">
+          <div>
+            <p id="drink-title" className="text-lg text-emerald-100/80"><strong className="text-white">{details.playerName}</strong>, you must drink</p>
+            <p className="mt-1 font-display text-5xl font-extrabold text-gold">{details.amount > 0 ? drinkText(details.amount, details.type) : "Drink!"}</p>
+          </div>
+          <Button size="lg" className="w-full" onClick={onClose} autoFocus><Beer size={18} /> Done drinking</Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Sheet({title, subtitle, onBack, backLabel = "Back", loading, children}) {
+  return (
+    <div className="mx-auto grid max-w-3xl gap-4">
+      <div className="flex items-center gap-3">
+        <Button size="icon" variant="secondary" onClick={onBack} aria-label={backLabel}><ArrowLeft size={18} /></Button>
+        <div className="min-w-0 flex-1">
+          <h1 className="font-display text-2xl font-extrabold text-white">{title}</h1>
+          {subtitle && <p className="text-sm text-emerald-100/60">{subtitle}</p>}
+        </div>
+        {backLabel !== "Back" && <Button onClick={onBack}><Check size={16} /> {backLabel}</Button>}
+      </div>
+      <div className="glass p-3 sm:p-4">
+        {loading ? <div className="grid place-items-center py-12"><Loader2 className="animate-spin text-emerald-100/60" /></div> : children}
+      </div>
+    </div>
+  );
+}
+
+function Empty({children}) {
+  return <p className="px-4 py-10 text-center text-sm text-emerald-100/60">{children}</p>;
 }
 
 function Field({label, children}) {
-  return <label className="grid gap-1 text-sm font-medium text-slate-700">{label}{children}</label>;
+  return <label className="grid gap-1.5 text-sm font-semibold text-emerald-50">{label}{children}</label>;
 }
 
-function Readout({label, value, selected}) {
-  return <div className="flex items-center gap-2 text-sm"><span className="text-slate-500">{label}:</span><strong className={selected ? "text-sky-700" : "text-slate-400"}>{value}</strong></div>;
+function PlayerName({player}) {
+  const fullName = [player.firstName, player.surname].filter(Boolean).join(" ");
+  return (
+    <span className="min-w-0 text-left">
+      <span className="block truncate font-semibold text-white">{player.name}</span>
+      {fullName && <span className="block truncate text-xs text-emerald-100/60">{fullName}</span>}
+    </span>
+  );
+}
+
+const avatarHues = [152, 38, 200, 340, 268, 18, 176, 54, 222, 300];
+
+function Avatar({name = "", size = "md", ring}) {
+  const hash = [...name].reduce((total, char) => total + char.charCodeAt(0), 0);
+  const hue = avatarHues[hash % avatarHues.length];
+  return (
+    <span
+      className={cn("avatar", `avatar-${size}`, ring && "avatar-ring")}
+      style={{"--avatar-hue": hue}}
+      aria-hidden="true"
+    >
+      {name.slice(0, 2).toUpperCase()}
+    </span>
+  );
+}
+
+function Logo() {
+  return (
+    <span className="logo" aria-hidden="true">
+      <span className="logo-card logo-card-back" />
+      <span className="logo-card logo-card-front"><ChevronsUpDown size={18} strokeWidth={2.75} /></span>
+    </span>
+  );
 }
 
 function TabButton({active, icon, children, ...props}) {
   return (
-    <button className={cn("flex items-center justify-center gap-1.5 rounded px-2 py-1.5 font-medium sm:px-3", active ? "bg-white shadow-sm" : "text-slate-600")} {...props}>
+    <button className={cn("tab", active && "is-active")} {...props}>
       {icon}
       <span>{children}</span>
     </button>
   );
 }
 
-function CardFace({card, spinning}) {
-  return <div className={cn("card-face", spinning && "card-face-spinning")} style={{backgroundPosition: cardCoords(card)}} aria-label={`${card.value} of ${card.suit}`} />;
+const suitSymbols = {hearts: "♥", diamonds: "♦", clubs: "♣", spades: "♠"};
+const rankLabels = {11: "J", 12: "Q", 13: "K", 14: "A"};
+
+function PlayingCard({card, className}) {
+  const value = Number(card.value);
+  const rank = rankLabels[value] || String(value);
+  const symbol = suitSymbols[card.suit] || "♠";
+  const red = card.suit === "hearts" || card.suit === "diamonds";
+  const isFace = value >= 11 && value <= 13;
+  return (
+    <div className={cn("playing-card", red ? "is-red" : "is-black", className)} role="img" aria-label={`${rankName(value)} of ${card.suit}`}>
+      <span className="pc-corner pc-corner-top"><span>{rank}</span><span>{symbol}</span></span>
+      <span className={cn("pc-center", isFace && "is-face")}>
+        {isFace ? <><span className="pc-face-rank">{rank}</span><span className="pc-face-suit">{symbol}</span></> : symbol}
+      </span>
+      <span className="pc-corner pc-corner-bottom"><span>{rank}</span><span>{symbol}</span></span>
+    </div>
+  );
+}
+
+function CardFace({card, entering, revealAfterSlide, previous}) {
+  return (
+    <PlayingCard
+      card={card}
+      className={cn("card-face", previous && "is-previous", entering && "card-face-entering", revealAfterSlide && "card-face-entering-delayed")}
+    />
+  );
 }
 
 function Toast({notice}) {
-  return <div className={cn("fixed bottom-4 left-1/2 z-50 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 rounded-md px-4 py-3 text-sm font-medium shadow-lg", notice.tone === "error" ? "bg-red-600 text-white" : notice.tone === "success" ? "bg-emerald-600 text-white" : "bg-slate-950 text-white")}>{notice.message}</div>;
+  return (
+    <div className={cn("toast", notice.tone === "error" && "is-error", notice.tone === "success" && "is-success")} role="status">
+      {notice.tone === "error" ? <X size={16} /> : notice.tone === "success" ? <Check size={16} /> : <Beer size={16} />}
+      {notice.message}
+    </div>
+  );
 }
 
-function Stat({label, value}) {
-  return <div className="flex justify-between gap-4 border-b border-slate-100 pb-2"><span className="text-slate-500">{label}</span><strong>{value}</strong></div>;
+function rankName(value) {
+  return {11: "Jack", 12: "Queen", 13: "King", 14: "Ace"}[value] || String(value);
+}
+
+function capitalise(text = "") {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function api(url, options = {}) {
@@ -949,10 +1460,8 @@ function activePlayers(game) {
   return (game.players || []).filter((player) => player.active).map((player) => player.name);
 }
 
-function cardCoords(card) {
-  const suitY = {clubs: 0, diamonds: -232, hearts: -464, spades: -696};
-  const x = (Number(card.value) - 2) * -160;
-  return `${x}px ${suitY[card.suit] || 0}px`;
+function sameCard(a, b) {
+  return a?.suit === b?.suit && Number(a?.value) === Number(b?.value);
 }
 
 function drinkText(amount, type) {

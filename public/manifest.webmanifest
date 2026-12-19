@@ -1,0 +1,11 @@
+{
+  "name": "Higher or Lower",
+  "short_name": "Higher/Lower",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#06140e",
+  "theme_color": "#06140e",
+  "icons": [
+    {"src": "/images/iphone-iconL.png", "sizes": "114x114", "type": "image/png"}
+  ]
+}
