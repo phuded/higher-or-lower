@@ -204,7 +204,8 @@ export function App() {
     setLoading((state) => ({...state, games: true}));
     try {
       const data = await api("/api/games?order-by=updatedAt&dir=desc");
-      setGames(data.games || []);
+      const next = data.games || [];
+      setGames((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
     } finally {
       setLoading((state) => ({...state, games: false}));
     }

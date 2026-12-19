@@ -18,6 +18,8 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  /* No rubber-band bounce or pull-to-refresh tugging the table around */
+  overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
   background: var(--color-felt-950);
   color-scheme: dark;
@@ -25,6 +27,7 @@ html {
 
 body {
   margin: 0;
+  overscroll-behavior: none;
   min-height: 100dvh;
   font-family: var(--font-sans);
   color: #ecfdf5;
@@ -467,7 +470,7 @@ label {
 .felt {
   position: relative;
   display: flex;
-  height: calc(100dvh - 4rem - env(safe-area-inset-top) - 1rem - 6.5rem - env(safe-area-inset-bottom));
+  height: calc(100svh - 4rem - env(safe-area-inset-top) - 1rem - 6.5rem - env(safe-area-inset-bottom));
   min-height: 17rem;
   flex-direction: column;
   overflow: hidden;
@@ -492,7 +495,7 @@ label {
 
 @media (min-width: 768px) {
   .felt {
-    height: calc(100dvh - 4rem - env(safe-area-inset-top) - 3.25rem);
+    height: calc(100svh - 4rem - env(safe-area-inset-top) - 3.25rem);
     max-height: 52rem;
   }
 }
@@ -513,7 +516,7 @@ label {
 
 /* Short screens (phones in landscape, small laptops): compact header, tabs on top,
    controls side by side, so the cards keep as much height as possible */
-@media (max-height: 560px) {
+@media (max-height: 560px) and (min-width: 600px) {
   .app-header-inner {
     padding-top: 0.375rem !important;
     padding-bottom: 0.375rem !important;
@@ -546,7 +549,7 @@ label {
   }
 
   .felt {
-    height: calc(100dvh - 3.25rem - env(safe-area-inset-top) - 1rem - env(safe-area-inset-bottom));
+    height: calc(100svh - 3.25rem - env(safe-area-inset-top) - 1rem - env(safe-area-inset-bottom));
     min-height: 13rem;
     padding: 0.75rem 1rem;
     border-radius: 1.25rem;
@@ -601,6 +604,63 @@ label {
 
   .guess-btn {
     min-height: 3.75rem;
+  }
+}
+
+/* Short and narrow (a folding phone's outer screen, small phones with browser bars):
+   tabs stay at the bottom, everything else tightens so the cards keep their room */
+@media (max-height: 600px) and (max-width: 599px) {
+  .app-header-inner {
+    padding-top: 0.375rem !important;
+    padding-bottom: 0.375rem !important;
+  }
+
+  .app-subtitle {
+    display: none !important;
+  }
+
+  .app-main {
+    padding-top: 0.5rem !important;
+  }
+
+  .felt {
+    height: calc(100svh - 3.25rem - env(safe-area-inset-top) - 0.75rem - 5.25rem - env(safe-area-inset-bottom));
+    min-height: 15rem;
+    padding: 0.75rem;
+    border-radius: 1.25rem;
+  }
+
+  .felt h1 {
+    font-size: 1.15rem;
+  }
+
+  .felt-cards {
+    margin: 0.25rem 0;
+  }
+
+  .felt-controls {
+    gap: 0.5rem;
+  }
+
+  .bet-row {
+    justify-content: center;
+    padding: 0.35rem 0.5rem;
+    gap: 0.5rem;
+  }
+
+  .bet-row > span {
+    display: none;
+  }
+
+  .chip {
+    width: 2.1rem;
+    height: 2.1rem;
+  }
+
+  .guess-btn {
+    min-height: 3rem !important;
+    font-size: 1.1rem !important;
+    border-radius: 0.9rem;
   }
 }
 

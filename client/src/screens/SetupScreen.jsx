@@ -1,4 +1,4 @@
-import {useRef, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import {ArrowLeft, Beer, Check, ChevronRight, GlassWater, Loader2, LogIn, Martini, Pause, Play, Plus, RotateCcw, Spade, Trash2, Users, Wine} from "lucide-react";
 import {ownerToken} from "../access";
 import {Button} from "../components/button";
@@ -338,6 +338,7 @@ function SignInForm({initialName, knownNames, onSignIn}) {
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const nameRef = useRef(null);
   const pinRef = useRef(null);
   const cleanName = name.trim().toLowerCase();
   const known = knownNames.includes(cleanName);
@@ -352,9 +353,16 @@ function SignInForm({initialName, knownNames, onSignIn}) {
     if (problem) {
       setError(problem);
       setPin("");
-      pinRef.current?.focus();
+      pinRef.current?.focus({preventScroll: true});
     }
   }
+
+  // Start typing straight away on a computer. Not on a phone: focusing there scrolls the
+  // page down to the box and pops up the keyboard before you've chosen to sign in.
+  useEffect(() => {
+    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    (initialName ? pinRef : nameRef).current?.focus({preventScroll: true});
+  }, [initialName]);
 
   return (
     <form className="grid gap-3" onSubmit={submit}>
@@ -366,7 +374,7 @@ function SignInForm({initialName, knownNames, onSignIn}) {
             onChange={(event) => setName(event.target.value.replace(/\s/g, ""))}
             maxLength="8"
             required
-            autoFocus={!initialName}
+            ref={nameRef}
             autoCapitalize="none"
             autoCorrect="off"
             autoComplete="username"
@@ -386,7 +394,6 @@ function SignInForm({initialName, knownNames, onSignIn}) {
             pattern="[0-9]{4}"
             maxLength="4"
             required
-            autoFocus={Boolean(initialName)}
             autoComplete={known ? "current-password" : "new-password"}
             value={pin}
             onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))}
