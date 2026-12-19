@@ -118,7 +118,7 @@ describe("live game", {skip: !mongoUp && "MongoDB is not running on localhost:27
     before(async () => {
 
         server = spawn(process.execPath, ["src/server.js"], {
-            env: {...process.env, PORT: String(PORT), MONGO_DB: DB, NODE_ENV: "development"},
+            env: {...process.env, PORT: String(PORT), MONGO_DB: DB, NODE_ENV: "development", ADMIN_PLAYERS: "boss"},
             stdio: ["ignore", "pipe", "pipe"]
         });
 
@@ -271,6 +271,25 @@ describe("live game", {skip: !mongoUp && "MongoDB is not running on localhost:27
         const fresh = await turn(`${card.value}-${card.suit}`);
         assert.equal(fresh.status, 200);
         assert.equal(fresh.body.cardsLeft, game.cardsLeft - 1);
+    });
+
+
+    test("an admin player can delete any game; others can't", async () => {
+
+        const owner = await api("/api/session", {method: "POST", body: {name: "olga", pin: "1357"}});
+        const stranger = await api("/api/session", {method: "POST", body: {name: "sam", pin: "2468"}});
+        const boss = await api("/api/session", {method: "POST", body: {name: "boss", pin: "9753"}});
+        assert.equal(boss.body.admin, true);
+        assert.equal(stranger.body.admin, false);
+        assert.deepEqual((await api("/api/session", {headers: {"X-Player-Token": boss.body.token}})).body, {name: "boss", admin: true});
+
+        const body = [["name", "doomed"], ["owner", "olga"], ["players[]", "olga"], ["drinkType", "finger"], ["playAsAnyone", "false"], ["removeCards", "true"], ["wholePack", "false"], ["betAnyCard", "true"], ["limitBetsToOne", "false"]];
+        const game = (await api("/api/games", {method: "POST", headers: {"X-Player-Token": owner.body.token}, body})).body;
+
+        assert.equal((await api(`/api/games/${game._id}`, {method: "DELETE", headers: {"X-Player-Token": stranger.body.token}})).status, 403, "a signed-in non-admin can't");
+        assert.equal((await api(`/api/games/${game._id}`, {method: "DELETE", headers: {"X-Player-Token": boss.body.token.replace(/.$/, "x")}})).status, 403, "a forged admin token can't");
+        assert.equal((await api(`/api/games/${game._id}`, {method: "DELETE", headers: {"X-Player-Token": boss.body.token}})).status, 200, "the admin can");
+        assert.equal((await api(`/api/games/${game._id}`)).status, 404);
     });
 
 });

@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import mongoose from "mongoose";
 import Player from "../models/player.js";
-import {tokensMatch} from "./access.js";
+import {isAdminPlayer, tokensMatch} from "./access.js";
 
 // Sign in with a name and a 4-digit PIN. One step for everyone:
 // - a new name signs you up with that PIN,
@@ -116,7 +116,7 @@ export async function signIn(req, res) {
             return res.status(409).send({error: "That name was just taken. Try signing in again."});
         }
 
-        return res.status(201).send({player, token: playerToken(name), created: true});
+        return res.status(201).send({player, token: playerToken(name), created: true, admin: isAdminPlayer(name)});
     }
 
     if (!player.pinHash) {
@@ -124,7 +124,7 @@ export async function signIn(req, res) {
         player.pinHash = hashPin(pin);
         await player.save();
 
-        return res.send({player, token: playerToken(name), pinSet: true});
+        return res.send({player, token: playerToken(name), pinSet: true, admin: isAdminPlayer(name)});
     }
 
     if (!pinMatches(pin, player.pinHash)) {
@@ -139,5 +139,17 @@ export async function signIn(req, res) {
 
     fails.delete(name);
 
-    return res.send({player, token: playerToken(name)});
+    return res.send({player, token: playerToken(name), admin: isAdminPlayer(name)});
+}
+
+// Who this device is signed in as, and whether they're an admin
+export function whoAmI(req, res) {
+
+    const name = playerFrom(req);
+
+    if (!name) {
+        return res.status(401).send({error: "Not signed in"});
+    }
+
+    return res.send({name, admin: isAdminPlayer(name)});
 }

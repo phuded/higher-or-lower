@@ -41,6 +41,7 @@ export function SetupScreen(props) {
     onPlayGame,
     currentGameId,
     onDeleteGame,
+    isAdmin,
     onSetupChange,
     onStart,
     onCancelMenu
@@ -48,11 +49,11 @@ export function SetupScreen(props) {
 
   if (view === "games") {
     return (
-      <Sheet title="All games" subtitle="Tap a table to join it, or to get back in." onBack={() => onView("form")} loading={loading.games}>
+      <Sheet title="All games" subtitle={isAdmin ? "Admin: you can delete any table." : "Tap a table to join it, or to get back in."} onBack={() => onView("form")} loading={loading.games}>
         <div className="grid gap-2">
           {games.map((game) => {
             const noCards = game.cardsLeft === 0;
-            const canDelete = noCards || !game.secured || Boolean(ownerToken(game._id));
+            const canDelete = isAdmin || noCards || !game.secured || Boolean(ownerToken(game._id));
             const active = activePlayers(game);
             return (
               <div key={game._id} className={cn("list-row", noCards && "opacity-50")}>

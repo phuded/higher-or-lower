@@ -1,5 +1,5 @@
 import {getGames as sGetGames, getGame as sGetGame, createGame as sCreateGame, updateGame as sUpdateGame, updateGamePlayers as sUpdateGamePlayers, deleteGame as sDeleteGame, getInvites as sGetInvites, setPaused as sSetPaused, setLucky as sSetLucky} from "../services/gameService.js";
-import {seatTokenFrom, ownerTokenFrom} from "../services/access.js";
+import {seatTokenFrom, ownerTokenFrom, isAdmin, isAdminPlayer} from "../services/access.js";
 import {playerFrom} from "../services/session.js";
 
 const DRINK_TYPES = ["finger", "swig", "shot", "sip"];
@@ -122,7 +122,10 @@ export async function deleteGame(req, res) {
         return res.status(400).send({error: "Invalid parameters: no ID specified."});
     }
 
-    return sDeleteGame(id, ownerTokenFrom(req), res);
+    // The creator, or an admin (by admin token, or signed in as an admin player)
+    const admin = isAdmin(req) || isAdminPlayer(playerFrom(req));
+
+    return sDeleteGame(id, ownerTokenFrom(req), res, admin);
 };
 
 export async function setPaused(req, res) {

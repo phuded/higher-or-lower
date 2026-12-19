@@ -8,6 +8,8 @@ services:
     environment:
       MONGO_URL: mongodb://mongo:27017
       ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      # Players who can delete any game once signed in with their PIN
+      ADMIN_PLAYERS: ${ADMIN_PLAYERS:-matt}
     depends_on:
       mongo:
         condition: service_healthy

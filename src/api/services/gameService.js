@@ -382,7 +382,7 @@ async function applyPlayerChanges(id, newPlayers, playersToRemove, seatToken, ow
     return res.send({...game.toJSON(), access: accessFor(game, grantedSeats, signedInAs)});
 };
 
-export async function deleteGame(id, ownerToken, res) {
+export async function deleteGame(id, ownerToken, res, admin = false) {
 
     let game;
 
@@ -399,8 +399,8 @@ export async function deleteGame(id, ownerToken, res) {
         return res.status(404).send();
     }
 
-    // Finished games can be cleared by anyone; games in progress only by their creator
-    if(game.cardsLeft !== 0 && !isOwner(game, ownerToken)){
+    // Finished games can be cleared by anyone; games in progress only by their creator or an admin
+    if(game.cardsLeft !== 0 && !admin && !isOwner(game, ownerToken)){
 
         return res.status(403).send({error: "Only the game's creator can delete it"});
     }

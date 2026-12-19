@@ -24,6 +24,8 @@ export function App() {
   const [cardAnimation, setCardAnimation] = useState(null);
   // The hidden cheat: armed on this device for this player's next guess
   const [lucky, setLucky] = useState(false);
+  // Signed in as an admin (the server decides): can delete any game
+  const [isAdmin, setIsAdmin] = useState(false);
   // Opened a game link for a player who isn't signed in here: rejoin once they sign in
   const pendingRejoinRef = useRef(null);
   const [cardLane, setCardLane] = useState({left: null, current: null});
@@ -240,6 +242,11 @@ export function App() {
     const me = signedInPlayer();
     const storedPlayer = me?.name || getCookie("user");
     if (me) {
+      api("/api/session", {headers: {"X-Player-Token": me.token}})
+        .then((who) => setIsAdmin(Boolean(who?.admin && who.name === me.name)))
+        .catch(() => setIsAdmin(false));
+    }
+    if (me) {
       setSetup((state) => ({...state, playerName: me.name}));
     } else if (storedPlayer) {
       setSetup((state) => ({...state, signInName: storedPlayer}));
@@ -321,6 +328,7 @@ export function App() {
     }
 
     saveSignIn(result.player.name, result.token);
+    setIsAdmin(Boolean(result.admin));
     selectPlayer(result.player.name);
     void loadPlayers();
     showNotice(
@@ -345,6 +353,7 @@ export function App() {
 
   function switchPlayer() {
     signOut();
+    setIsAdmin(false);
     setSetup((state) => ({...state, playerName: "", signInName: "", extraPlayers: []}));
   }
 
@@ -651,8 +660,13 @@ export function App() {
   }
 
   async function deleteGame(gameId) {
+    const target = games.find((item) => item._id === gameId);
+    if (target && target.cardsLeft > 0 && !window.confirm(`Delete ${tableName(target)}? Everyone at the table is sent back to the start, and it can't be undone.`)) {
+      return;
+    }
     try {
-      await api(`/api/games/${gameId}`, {method: "DELETE", headers: accessHeaders(gameId)});
+      await api(`/api/games/${gameId}`, {method: "DELETE", headers: accessHeaders(gameId, signedInPlayer()?.name)});
+      showNotice(`${target ? tableName(target) : "That game"} deleted.`, "default", 3000);
     } catch (error) {
       showNotice(error.status === 403 ? "Only the game's creator can delete a game in progress." : "Couldn't delete that game.", "error");
     }
@@ -756,6 +770,7 @@ export function App() {
               onPlayGame={playGame}
               currentGameId={game?._id}
               onDeleteGame={deleteGame}
+              isAdmin={isAdmin}
               onSetupChange={setSetup}
               onStart={startGame}
               onCancelMenu={() => setShowMenu(false)}

@@ -68,6 +68,17 @@ export function isAdmin(req) {
     return tokensMatch(process.env.ADMIN_TOKEN, req.get("X-Admin-Token"));
 }
 
+// Players who run the place (ADMIN_PLAYERS, comma-separated names): signed in with their own
+// name and PIN, they can delete any game. Names are matched exactly.
+export function isAdminPlayer(name) {
+
+    if (!name) {
+        return false;
+    }
+
+    return (process.env.ADMIN_PLAYERS || "").split(",").map(admin => admin.trim()).filter(Boolean).includes(name);
+}
+
 // Games from before seat tokens let anyone play as anyone. Give them tokens like new games:
 // each player then gets their seat back by signing in with their name and PIN, and the
 // creator gets the creator controls back the same way.

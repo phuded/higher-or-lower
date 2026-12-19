@@ -20,6 +20,10 @@ html {
   -webkit-text-size-adjust: 100%;
   /* No rubber-band bounce or pull-to-refresh tugging the table around */
   overscroll-behavior: none;
+  /* Never slide sideways: nothing is wider than the screen, and Safari on iPhone still lets
+     a page be dragged left and right unless told not to */
+  overflow-x: hidden;
+  overflow-x: clip;
   -webkit-tap-highlight-color: transparent;
   background: var(--color-felt-950);
   color-scheme: dark;
@@ -28,6 +32,10 @@ html {
 body {
   margin: 0;
   overscroll-behavior: none;
+  overflow-x: hidden;
+  overflow-x: clip;
+  /* Scroll up and down and pinch to zoom; no sideways panning */
+  touch-action: pan-y pinch-zoom;
   min-height: 100dvh;
   font-family: var(--font-sans);
   color: #ecfdf5;
@@ -1431,4 +1439,12 @@ button.table-pill:hover {
 
 .turn-elsewhere b {
   color: var(--color-gold);
+}
+
+/* Very narrow screens (a folding phone's outer screen): the status pills take less room */
+@media (max-width: 340px) {
+  .felt .table-pill {
+    padding: 0.3rem 0.5rem;
+    font-size: 0.7rem;
+  }
 }
