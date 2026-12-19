@@ -152,6 +152,45 @@ describe("a turn", () => {
     });
 });
 
+describe("the hidden cheat", () => {
+
+    test("a lucky seat is dealt a winning card, once", () => {
+
+        // Only one card in the pack beats a guess of lower on 9: the 2
+        const game = makeGame({current: 9, next: [12, 13, 2, 14, 11]});
+        game.players[0].lucky = true;
+
+        rules.playTurn(game, false, 0);
+
+        assert.equal(game.status, true);
+        assert.equal(game.currentCard.value, 2);
+        assert.equal(game.players[0].lucky, false);
+    });
+
+    test("with no winning card left, luck is used up and the deal is normal", () => {
+
+        const game = makeGame({current: 14, next: [3, 4]});
+        game.players[0].lucky = true;
+
+        // Guessing higher than an Ace with no Aces left can't be helped
+        rules.playTurn(game, true, 0);
+
+        assert.equal(game.status, false);
+        assert.equal(game.players[0].lucky, false);
+    });
+
+    test("other players aren't affected, and nobody can see who is lucky", () => {
+
+        const game = makeGame({current: 9, next: [2]});
+        game.players[1].lucky = true;
+
+        assert.equal(JSON.stringify(game).includes("lucky"), false);
+        rules.playTurn(game, true, 0);
+        assert.equal(game.status, false, "ana gets an ordinary card");
+        assert.equal(game.players[1].lucky, true, "ben's luck is still waiting");
+    });
+});
+
 describe("taking turns", () => {
 
     test("play passes to the next player and wraps round", () => {

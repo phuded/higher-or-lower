@@ -20,6 +20,8 @@ let gamePlayerSchema = new mongoose.Schema({
     claimed: {type: Boolean, default: false},
     // While the game is paused: has this player come back to the table yet?
     back: {type: Boolean, default: true},
+    // Secret: this seat's next guess is dealt a winning card. Never sent to anyone.
+    lucky: {type: Boolean, default: false},
     stats: {type: gamePlayerStatsSchema, default: () => ({})}
 });
 
@@ -60,7 +62,7 @@ gameSchema.methods.toJSON = function() {
     // Tells clients whether seats are protected (games made before tokens are not)
     obj.secured = Boolean(obj.ownerToken);
     delete obj.ownerToken;
-    (obj.players || []).forEach(player => { delete player.seatToken; });
+    (obj.players || []).forEach(player => { delete player.seatToken; delete player.lucky; });
     return obj;
 };
 

@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import {getPlayer, getPlayers, createPlayer, deletePlayer} from "../controllers/playerController.js";
-import {getGame, getGames, createGame, updateGame, deleteGame, updateGamePlayers, getInvites, setPaused} from "../controllers/gameController.js";
+import {getGame, getGames, createGame, updateGame, deleteGame, updateGamePlayers, getInvites, setPaused, setLucky} from "../controllers/gameController.js";
 
 export default function routes(app) {
 
@@ -46,4 +46,6 @@ export default function routes(app) {
     app.route(root + "/api/games/:id/invites").get(getInvites);
 
     app.route(root + "/api/games/:id/pause").put(setPaused);
+
+    app.route(root + "/api/games/:id/lucky").put(setLucky);
 };
