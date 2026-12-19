@@ -9,7 +9,7 @@
     "build": "vite build",
     "build:client": "vite build",
     "serve": "node src/server.js",
-    "test": "node --test test/"
+    "test": "node --test test/*.test.js"
   },
   "keywords": [],
   "author": "Matt Carter",
