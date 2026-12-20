@@ -50,8 +50,8 @@ export function PresenceDot({online, turn}) {
   );
 }
 
-export function TablePill({icon, label, highlight}) {
-  return <span className={cn("table-pill", highlight && "is-highlight")}>{icon}{label}</span>;
+export function TablePill({icon, label, highlight, title}) {
+  return <span className={cn("table-pill", highlight && "is-highlight")} title={title}>{icon}{label}</span>;
 }
 
 export function InfoTile({label, value}) {

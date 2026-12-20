@@ -28,14 +28,25 @@ export function GameScreen({game, players, loggedInPlayer, online, recentlyJoine
   return (
     <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-6">
       <div className={cn("felt", displayStatus === true && "is-win", displayStatus === false && "is-lose", gameOver && "is-over")}>
-        <div className="flex items-start justify-between gap-3">
+        {/* Two rows, each with its own pills, so the result badge gets the width of the top row */}
+        <div className="flex items-center justify-between gap-2">
+          {/* The result sits here, above the heading, so it never covers a card */}
+          <div className="result-line min-w-0 flex-1">
+            {!paused && (displayStatus === true || displayStatus === false)
+              ? <ResultBadge status={displayStatus} who={cardAnimation ? game.currentPlayerName : game.lastPlayerName} me={loggedInPlayer} />
+              : <p className="eyebrow truncate">{tableName(game)}</p>}
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {isOwner && !gameOver && !paused && (
+              <button className="table-pill" onClick={onPause} title="Pause the game: everyone rejoins later" aria-label="Pause">
+                <Pause size={14} /> <span className="max-[419px]:hidden">Pause</span>
+              </button>
+            )}
+            <ConnectionPill status={connection} />
+          </div>
+        </div>
+        <div className="mt-1 flex items-start justify-between gap-3">
           <div className="min-w-0">
-            {/* The result sits here, above the heading, so it never covers a card */}
-            <div className="result-line">
-              {!paused && (displayStatus === true || displayStatus === false)
-                ? <ResultBadge status={displayStatus} />
-                : <p className="eyebrow truncate">{tableName(game)}</p>}
-            </div>
             {/* One line of fixed height, whatever the name: a heading that grew to two lines
                 squeezed the cards, so they shrank and grew again every turn */}
             <h1 className={cn("felt-title truncate font-display font-extrabold text-white", headingSize(heading))}>
@@ -56,19 +67,10 @@ export function GameScreen({game, players, loggedInPlayer, online, recentlyJoine
               </button>
             )}
           </div>
-          <div className="felt-status flex shrink-0 flex-col items-end gap-2">
-            <div className="flex items-center gap-2">
-              {isOwner && !gameOver && !paused && (
-                <button className="table-pill" onClick={onPause} title="Pause the game: everyone rejoins later">
-                  <Pause size={14} /> Pause
-                </button>
-              )}
-              <ConnectionPill status={connection} />
-            </div>
-            <div className="flex gap-2">
-              <TablePill icon={<Layers size={14} />} label={gameOver ? "No cards" : `${game.cardsLeft} left`} />
-              <TablePill icon={<Coins size={14} />} label={`Pot ${game.bet}`} highlight={game.bet > 0} />
-            </div>
+          <div className="flex shrink-0 gap-2 pt-0.5">
+            {/* On narrow phones just the icon and number, so the heading beside them has room */}
+            <TablePill icon={<Layers size={14} />} title={`${game.cardsLeft} cards left`} label={gameOver ? "No cards" : <>{game.cardsLeft}<span className="max-[419px]:hidden"> left</span></>} />
+            <TablePill icon={<Coins size={14} />} title={`${game.bet} in the pot`} label={<><span className="max-[419px]:hidden">Pot </span>{game.bet}</>} highlight={game.bet > 0} />
           </div>
         </div>
 

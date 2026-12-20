@@ -609,11 +609,6 @@ body:has(input:not([type="checkbox"], [type="radio"]):focus, textarea:focus) .bo
     padding-bottom: 1.5rem !important;
   }
 
-  .felt-status {
-    flex-direction: row !important;
-    align-items: center !important;
-  }
-
   .felt {
     height: calc(100svh - 3.25rem - env(safe-area-inset-top) - 1rem - env(safe-area-inset-bottom));
     min-height: 13rem;

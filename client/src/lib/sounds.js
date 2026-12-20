@@ -34,28 +34,32 @@ function audio() {
     if (!AudioContext) return null;
     context = new AudioContext();
   }
-  if (context.state === "suspended") void context.resume();
   return context;
 }
 
-// Called once at start-up: the first tap unlocks sound for the rest of the visit
+// iOS only starts sound inside a tap, and stops it again whenever the app goes to the
+// background ("interrupted" or "suspended"). So every tap checks, and wakes it if needed.
 export function unlockSoundOnFirstTap() {
   const unlock = () => {
     const ctx = audio();
-    if (!ctx) return;
+    if (!ctx || ctx.state === "running") return;
+    void ctx.resume();
     // A silent blip is what actually unlocks iOS
     const source = ctx.createBufferSource();
     source.buffer = ctx.createBuffer(1, 1, 22050);
     source.connect(ctx.destination);
     source.start(0);
-    window.removeEventListener("pointerdown", unlock);
   };
-  window.addEventListener("pointerdown", unlock);
+  // touchend and click count as a tap for audio on iOS; pointerdown alone may not
+  for (const type of ["pointerdown", "touchend", "click", "keydown"]) {
+    window.addEventListener(type, unlock, {capture: true, passive: true});
+  }
 }
 
 function ready() {
   if (isMuted()) return null;
   const ctx = audio();
+  if (ctx && ctx.state !== "running") void ctx.resume();
   return ctx && ctx.state === "running" ? ctx : null;
 }
 
