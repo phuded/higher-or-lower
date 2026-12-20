@@ -219,6 +219,11 @@ label {
   box-shadow: 0 20px 40px -10px rgb(0 0 0 / 0.7);
 }
 
+/* While typing, the phone keyboard pushes the bar up over the form: get it out of the way */
+body:has(input:not([type="checkbox"], [type="radio"]):focus, textarea:focus) .bottom-nav {
+  display: none;
+}
+
 @media (min-width: 768px) {
   .bottom-nav {
     display: none;
@@ -251,6 +256,13 @@ label {
   font-size: 1.25rem;
   letter-spacing: 0.5em;
   font-variant-numeric: tabular-nums;
+  /* Dots, not digits; the web font has no dot glyph (iOS drew striped boxes), so use the system font */
+  -webkit-text-security: disc;
+  font-family: -apple-system, system-ui, sans-serif;
+}
+
+.pin-input::placeholder {
+  -webkit-text-security: none;
 }
 
 .input {
@@ -746,6 +758,7 @@ label {
   font-size: 0.8rem;
   font-weight: 700;
   line-height: 1.2;
+  max-width: 100%;
   white-space: nowrap;
   transform-origin: left center;
   animation: badge-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);

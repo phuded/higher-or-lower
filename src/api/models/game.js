@@ -54,6 +54,8 @@ let gameSchema = new mongoose.Schema({
     players: [gamePlayerSchema],
     currentPlayerName: String,
     status: {type: Boolean, default: null},
+    // Who made the guess that status describes
+    lastPlayerName: String,
     cards: [cardSchema],
     playAsAnyone: Boolean,
     removeCards: Boolean,

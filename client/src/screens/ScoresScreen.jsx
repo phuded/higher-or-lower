@@ -1,7 +1,7 @@
 import {ArrowLeft, Copy, Crown, ListOrdered, Play, Share2} from "lucide-react";
 import {Button} from "../components/button";
 import {cn} from "../lib/utils";
-import {capitalise} from "../lib/game";
+import {capitalise, drinkText, tableName} from "../lib/game";
 import {BigStat, Avatar} from "../components/ui";
 
 export function ScoresScreen({game, players, selectedPlayer, onSelectPlayer, onCopyLinks, onCopyPlayer, onPlay}) {
@@ -31,7 +31,7 @@ export function ScoresScreen({game, players, selectedPlayer, onSelectPlayer, onC
             <Avatar name={selectedPlayer.name} size="xl" />
             <div>
               <h1 className="font-display text-3xl font-extrabold text-white">{selectedPlayer.name}</h1>
-              <p className="text-emerald-100/60">{stats.guesses?.length || 0} guesses in {game.name}</p>
+              <p className="text-emerald-100/60">{stats.guesses?.length || 0} guesses in {tableName(game)}</p>
             </div>
             <div className="ml-auto text-right">
               <p className="font-display text-4xl font-extrabold text-gold">{pct.toFixed(0)}%</p>
@@ -42,9 +42,10 @@ export function ScoresScreen({game, players, selectedPlayer, onSelectPlayer, onC
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <BigStat label="Correct" value={stats.numCorrectGuesses || 0} tone="win" />
             <BigStat label="Wrong" value={stats.numIncorrectGuesses || 0} tone="lose" />
-            <BigStat label={`${capitalise(game.drinkType)}s drunk`} value={stats.fingersDrank || 0} tone="gold" />
-            <BigStat label="Best streak" value={stats.correctGuessStreak || 0} />
-            <BigStat label="Worst streak" value={stats.incorrectGuessStreak || 0} />
+            <BigStat label={`${capitalise(game.drinkType)}s drunk`} value={stats.totalDrank || 0} tone="gold" />
+            <BigStat label="Biggest drink" value={stats.fingersDrank || 0} />
+            <BigStat label="Best run" value={stats.correctGuessStreak || 0} />
+            <BigStat label="Worst run" value={stats.incorrectGuessStreak || 0} />
           </div>
         </div>
       </div>
@@ -56,7 +57,7 @@ export function ScoresScreen({game, players, selectedPlayer, onSelectPlayer, onC
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="eyebrow">Scoreboard</p>
-          <h1 className="font-display text-3xl font-extrabold text-white">{game.name}</h1>
+          <h1 className="font-display text-3xl font-extrabold text-white">{tableName(game)}</h1>
         </div>
         <Button variant="secondary" onClick={onCopyLinks}><Share2 size={16} /> Copy game link</Button>
       </div>
@@ -72,7 +73,7 @@ export function ScoresScreen({game, players, selectedPlayer, onSelectPlayer, onC
                   <span className="min-w-0">
                     <span className="block truncate font-semibold text-white">{player.name}</span>
                     <span className="block text-xs text-emerald-100/60">
-                      {stats.numCorrectGuesses || 0}/{stats.guesses?.length || 0} right · {stats.fingersDrank || 0} {game.drinkType}s
+                      {stats.numCorrectGuesses || 0}/{stats.guesses?.length || 0} right · {drinkText(stats.totalDrank || 0, game.drinkType)}
                     </span>
                   </span>
                 </button>

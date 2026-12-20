@@ -174,6 +174,7 @@ export function SetupScreen(props) {
               <input
                 className="input"
                 placeholder="Optional, e.g. Friday night"
+                autoComplete="off"
                 value={setup.gameName}
                 onChange={(event) => onSetupChange((state) => ({...state, gameName: event.target.value}))}
               />
@@ -468,12 +469,16 @@ function SignInForm({initialName, players, current, onSignIn, onCancel, onSignOu
           <input
             ref={pinRef}
             className="input pin-input"
-            type="password"
+            // A masked text box, not type="password": iOS otherwise offers a "strong password"
+            // and asks to save it, which is all wrong for a 4-digit game PIN
+            type="text"
             inputMode="numeric"
             pattern="[0-9]{4}"
             maxLength="4"
             required
-            autoComplete={known ? "current-password" : "new-password"}
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
             value={pin}
             onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))}
             placeholder="••••"

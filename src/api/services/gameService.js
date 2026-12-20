@@ -346,6 +346,9 @@ export async function updateGame(id, playerName, loggedInPlayerName, guess, bet,
 
     // Make changes
     const gameUpdated = playTurn(game, guess, bet);
+    if(gameUpdated){
+        game.lastPlayerName = previousPlayerName;
+    }
 
     if(!gameUpdated){
 

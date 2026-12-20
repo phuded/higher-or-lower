@@ -36,7 +36,7 @@ export function Awards({game, players}) {
           <span className="award-icon"><Icon size={18} /></span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-xs font-semibold tracking-wide text-emerald-100/60 uppercase">{title}</span>
-            <span className="block truncate text-sm">
+            <span className="block text-sm">
               <b className="font-semibold text-white">{names.join(" & ")}</b>
               <span className="text-emerald-100/70"> · {detail}</span>
             </span>

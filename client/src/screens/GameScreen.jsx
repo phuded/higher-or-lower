@@ -2,7 +2,7 @@ import {useLayoutEffect, useRef, useState} from "react";
 import {ArrowDown, ArrowUp, Check, Coins, RotateCcw, Copy, Crown, Layers, LayoutGrid, ListOrdered, LogOut, Pause, Play, Share2, UserMinus} from "lucide-react";
 import {Button} from "../components/button";
 import {cn} from "../lib/utils";
-import {activePlayers, tableName} from "../lib/game";
+import {activePlayers, drinkText, tableName} from "../lib/game";
 import {ConnectionPill, PresenceDot, TablePill, InfoTile, ProgressBar, Avatar} from "../components/ui";
 import {ResultBadge, DeckStack, CardLane} from "../components/cards";
 import {Awards} from "../components/Awards";
@@ -32,10 +32,10 @@ export function GameScreen({game, players, loggedInPlayer, online, recentlyJoine
             {/* The result sits here, above the heading, so it never covers a card */}
             <div className="result-line">
               {!paused && (displayStatus === true || displayStatus === false)
-                ? <ResultBadge status={displayStatus} />
+                ? <ResultBadge status={displayStatus} who={cardAnimation ? game.currentPlayerName : game.lastPlayerName} me={loggedInPlayer} />
                 : <p className="eyebrow truncate">{tableName(game)}</p>}
             </div>
-            <h1 className="truncate font-display text-2xl font-extrabold text-white sm:text-3xl">
+            <h1 className="font-display text-2xl leading-tight font-extrabold break-words text-white sm:text-3xl">
               {gameOver ? "Game over" : paused ? "Paused" : isMyTurn ? "Your turn" : `${game.currentPlayerName}'s turn`}
             </h1>
             <p className={cn("felt-sub mt-1 text-sm text-emerald-100/70", !gameOver && !paused && !waiting && "is-question")}>
@@ -176,7 +176,7 @@ export function GameScreen({game, players, loggedInPlayer, online, recentlyJoine
                     </span>
                     <span className="block text-xs text-emerald-100/60">
                       {!player.active ? "left the game" : paused ? (player.back ? "back" : "not back yet") : recentlyJoined.includes(player.name) ? <span className="font-semibold text-emerald-300">just joined</span> : isOnline(player.name) ? "here" : "away"}
-                      {" · "}{stats.numCorrectGuesses || 0} right · {stats.fingersDrank || 0} {game.drinkType}{stats.fingersDrank === 1 ? "" : "s"}
+                      {" · "}{stats.numCorrectGuesses || 0} right · {drinkText(stats.totalDrank || 0, game.drinkType)}
                     </span>
                   </span>
                   {isTurn && <span className="turn-dot" aria-label="Current turn" />}
@@ -187,7 +187,7 @@ export function GameScreen({game, players, loggedInPlayer, online, recentlyJoine
         </div>
 
         <div className="glass grid gap-3 p-4">
-          <ProgressBar value={totalCards ? 1 - (game.cardsLeft || 0) / totalCards : 1} label={`${game.cardsLeft} cards to go`} />
+          <ProgressBar value={totalCards ? 1 - (game.cardsLeft || 0) / totalCards : 1} label={`${game.cardsLeft} ${game.cardsLeft === 1 ? "card" : "cards"} to go`} />
           <div className="grid grid-cols-2 gap-2 text-sm">
             <InfoTile label="Drinking" value={`${game.drinkType}s`} />
             <InfoTile label="Max bet" value={maxBet} />

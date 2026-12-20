@@ -83,7 +83,7 @@ export function App() {
   useEffect(() => subscribeToMute(setMutedState), []);
 
   // Drinks this player earned and hasn't handed out yet (shown once the card has landed)
-  const myHandout = hasSeat && !gameOver ? (game?.pendingHandouts || []).find((handout) => handout.from === loggedInPlayer) : null;
+  const myHandout = hasSeat ? (game?.pendingHandouts || []).find((handout) => handout.from === loggedInPlayer) : null;
   const handoutKey = myHandout ? `${game._id}|${myHandout.amount}` : "";
   useEffect(() => {
     if (handoutKey) sounds.reward();
@@ -122,6 +122,8 @@ export function App() {
   // Apply a game state pushed by the server or fetched on reconnect. Older states are ignored,
   // so a late or repeated message can never roll the table back.
   const applyRemoteGame = useCallback((next) => {
+    // A late update from the table we just left (say, the old game after a rematch) isn't for this screen
+    if (next?._id && gameRef.current?._id && next._id !== gameRef.current._id) return;
     // While our own move is in flight, hold updates so the next card isn't revealed before it flips
     if (turnInFlightRef.current) {
       if (isNewerGame(next, heldUpdateRef.current?.updatedAt)) heldUpdateRef.current = next;

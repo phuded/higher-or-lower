@@ -92,7 +92,7 @@ export async function updateGame(req, res) {
     // counts against the card on their screen
     const seenCard = typeof turnBody.seenCard === "string" ? turnBody.seenCard : null;
 
-    return sUpdateGame(id, turnBody.playerName, turnBody.loggedInPlayerName, (turnBody.guess == "true"), bet, seatTokenFrom(req), expectedCardsLeft, res, seenCard);
+    return sUpdateGame(id, turnBody.playerName, turnBody.loggedInPlayerName, (turnBody.guess === true || turnBody.guess === "true"), bet, seatTokenFrom(req), expectedCardsLeft, res, seenCard);
 };
 
 export async function updateGamePlayers(req, res) {

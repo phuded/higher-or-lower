@@ -2,11 +2,15 @@ import {Check, X} from "lucide-react";
 import {cn} from "../lib/utils";
 import {rankName, sameCard} from "../lib/game";
 
-export function ResultBadge({status}) {
+export function ResultBadge({status, who, me}) {
   if (status !== true && status !== false) return null;
+  // Name who guessed: by now the heading already shows the next player's turn
+  const label = !who ? (status ? "Correct!" : "Wrong. Drink!")
+    : who === me ? (status ? "You were right" : "You were wrong")
+    : `${who} was ${status ? "right" : "wrong"}`;
   return (
-    <div key={String(status)} className={cn("result-badge", status ? "is-win" : "is-lose")}>
-      {status ? <><Check size={14} strokeWidth={3} /> Correct!</> : <><X size={14} strokeWidth={3} /> Wrong. Drink!</>}
+    <div key={`${who}|${status}`} className={cn("result-badge", status ? "is-win" : "is-lose")}>
+      {status ? <Check size={14} strokeWidth={3} /> : <X size={14} strokeWidth={3} />} <span className="truncate">{label}</span>
     </div>
   );
 }
