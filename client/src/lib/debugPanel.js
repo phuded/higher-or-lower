@@ -24,7 +24,7 @@ export function showDebugPanel() {
       `visual ${vv ? `${Math.round(vv.width)}×${Math.round(vv.height)} @${vv.scale.toFixed(2)} left ${Math.round(vv.offsetLeft)}` : "?"}`,
       `screen ${screen.width}×${screen.height}  dpr ${devicePixelRatio}`,
       `safe area T${inset.paddingTop} R${inset.paddingRight} B${inset.paddingBottom} L${inset.paddingLeft}`,
-      `body padding R ${getComputedStyle(document.body).paddingRight}  fold gap ${getComputedStyle(doc).getPropertyValue("--fold-column") || "-"}`,
+      `body padding R ${getComputedStyle(document.body).paddingRight}  home-screen app ${window.matchMedia("(display-mode: standalone)").matches ? "yes" : "no"}`,
       `short+narrow layout: ${matchMedia("(max-height: 600px) and (max-width: 599px)").matches}`,
       wide.length ? `wider than page:\n  ${wide.join("\n  ")}` : "nothing wider than the page"
     ].join("\n");

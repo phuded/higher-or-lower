@@ -32,7 +32,7 @@ html {
 body {
   margin: 0;
   /* Keep clear of anything the phone reserves at the sides (notches, status columns) */
-  padding-right: calc(env(safe-area-inset-right) + var(--fold-column, 0px));
+  padding-right: env(safe-area-inset-right);
   padding-left: env(safe-area-inset-left);
   overscroll-behavior: none;
   overflow-x: hidden;
@@ -203,7 +203,7 @@ label {
 
 .bottom-nav {
   position: fixed;
-  right: calc(0.75rem + env(safe-area-inset-right) + var(--fold-column, 0px));
+  right: calc(0.75rem + env(safe-area-inset-right));
   bottom: calc(0.75rem + env(safe-area-inset-bottom));
   left: calc(0.75rem + env(safe-area-inset-left));
   z-index: 30;
@@ -1445,7 +1445,7 @@ button.table-pill:hover {
      can briefly sit on the "Your turn at X's table" bar; taps pass through it. */
   position: fixed;
   top: calc(env(safe-area-inset-top) + 0.4rem);
-  left: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right) - var(--fold-column, 0px)) / 2);
+  left: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2);
   z-index: 60;
   pointer-events: none;
   display: flex;
@@ -1523,7 +1523,7 @@ button.table-pill:hover {
 .turn-elsewhere {
   position: fixed;
   top: calc(env(safe-area-inset-top) + 0.4rem);
-  left: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right) - var(--fold-column, 0px)) / 2);
+  left: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2);
   z-index: 40;
   display: flex;
   width: min(26rem, calc(100% - 1.5rem));

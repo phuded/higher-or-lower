@@ -4,7 +4,6 @@ import "@fontsource-variable/outfit";
 import "./styles.css";
 import {App} from "./App";
 import {showDebugPanel} from "./lib/debugPanel";
-import {keepClearOfFoldColumn} from "./lib/foldColumn";
 import {watchForInstallPrompt} from "./lib/install";
 
 // A table left zoomed in (an accidental pinch or double-tap) hides the tabs and pans
@@ -18,7 +17,6 @@ if (window.visualViewport && window.visualViewport.scale > 1.01) {
   }
 }
 
-keepClearOfFoldColumn();
 watchForInstallPrompt();
 
 createRoot(document.getElementById("root")).render(<App />);
