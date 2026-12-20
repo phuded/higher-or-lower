@@ -6,7 +6,7 @@ export function ResultBadge({status}) {
   if (status !== true && status !== false) return null;
   return (
     <div key={String(status)} className={cn("result-badge", status ? "is-win" : "is-lose")}>
-      {status ? <><Check size={16} strokeWidth={3} /> Correct!</> : <><X size={16} strokeWidth={3} /> Wrong. Drink!</>}
+      {status ? <><Check size={14} strokeWidth={3} /> Correct!</> : <><X size={14} strokeWidth={3} /> Wrong. Drink!</>}
     </div>
   );
 }

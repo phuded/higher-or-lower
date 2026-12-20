@@ -17,7 +17,7 @@ export const defaultOptions = {
 };
 
 // How long a wrong card stays in view, after it has landed, before the drink pop-up
-export const WRONG_CARD_PAUSE_MS = 1500;
+export const WRONG_CARD_PAUSE_MS = 1300;
 
 export const initialSetup = {
   playerName: "",

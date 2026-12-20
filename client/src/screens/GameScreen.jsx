@@ -27,7 +27,12 @@ export function GameScreen({game, players, loggedInPlayer, online, recentlyJoine
       <div className={cn("felt", displayStatus === true && "is-win", displayStatus === false && "is-lose")}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="eyebrow">{tableName(game)}</p>
+            {/* The result sits here, above the heading, so it never covers a card */}
+            <div className="result-line">
+              {!paused && (displayStatus === true || displayStatus === false)
+                ? <ResultBadge status={displayStatus} />
+                : <p className="eyebrow truncate">{tableName(game)}</p>}
+            </div>
             <h1 className="truncate font-display text-2xl font-extrabold text-white sm:text-3xl">
               {gameOver ? "Game over" : paused ? "Paused" : isMyTurn ? "Your turn" : `${game.currentPlayerName}'s turn`}
             </h1>
@@ -75,7 +80,6 @@ export function GameScreen({game, players, loggedInPlayer, online, recentlyJoine
         </div>
 
         <div ref={cardAreaRef} className="felt-cards" style={fit.width ? {"--fit-card-width": `${fit.width}px`} : undefined}>
-          {!paused && <ResultBadge status={displayStatus} />}
           {paused ? (
             <PausedLobby
               game={game}
