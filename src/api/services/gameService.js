@@ -1,7 +1,14 @@
 import Game, {Card, GamePlayer} from "../models/game.js";
 import {updatePlayer} from "./playerService.js";
 import {broadcast, closeGame} from "./realtime.js";
-import {newToken, holdsSeat, isOwner, isLegacyGame, findSeat} from "./access.js";
+import {newToken, holdsSeat, isOwner as holdsOwnerToken, isLegacyGame, findSeat} from "./access.js";
+
+// The game's creator controls it (pause, carry on, remove players, delete, invite links): by the
+// owner token on the device that made it, or signed in as the owner (who changes if they leave)
+function isOwner(game, ownerToken, signedInAs = null){
+
+    return holdsOwnerToken(game, ownerToken) || Boolean(signedInAs && signedInAs === game.owner);
+}
 
 
 // Push the new game state to everyone connected to it, including the player who
@@ -146,6 +153,12 @@ export async function updateGame(id, playerName, loggedInPlayerName, guess, bet,
         return res.status(409).send({error: "The card on your screen was out of date", cardChanged: true});
     }
 
+    // "Bet on any card" off: bets only on the risky middle cards, 6 to 10
+    if(bet > 0 && !game.betAnyCard && (game.currentCard.value < 6 || game.currentCard.value > 10)){
+
+        return res.status(400).send({error: "Bets are only open on 6 to 10"});
+    }
+
     if(game.limitBetsToOne && bet > 1){
 
         return res.status(400).send({error: "Cannot update game: " + id + ": Invalid bet: " + bet});
@@ -271,9 +284,15 @@ async function applyPlayerChanges(id, newPlayers, playersToRemove, seatToken, ow
 
             const seat = findSeat(game, newPlayer);
 
+            // A finished game takes no new players (anyone already in it can still open it)
+            if(game.cardsLeft === 0 && !seat){
+
+                return res.status(409).send({error: "That game has finished", over: true});
+            }
+
             // Joining as someone needs proof it's you: signed in as them (name + PIN), their
             // invite link (seat token), or being the game's creator. Old games stay open.
-            const provesIdentity = signedInAs === newPlayer || holdsSeat(game, newPlayer, seatToken) || isOwner(game, ownerToken);
+            const provesIdentity = signedInAs === newPlayer || holdsSeat(game, newPlayer, seatToken) || isOwner(game, ownerToken, signedInAs);
 
             if(!isLegacyGame(game) && !provesIdentity){
 
@@ -327,7 +346,7 @@ async function applyPlayerChanges(id, newPlayers, playersToRemove, seatToken, ow
 
         for(const playerToRemove of playersToRemove){
 
-            if(signedInAs !== playerToRemove && !holdsSeat(game, playerToRemove, seatToken) && !isOwner(game, ownerToken)){
+            if(signedInAs !== playerToRemove && !holdsSeat(game, playerToRemove, seatToken) && !isOwner(game, ownerToken, signedInAs)){
 
                 return res.status(403).send({error: "Not your seat"});
             }
@@ -357,16 +376,13 @@ async function applyPlayerChanges(id, newPlayers, playersToRemove, seatToken, ow
         return res.status(200).send({...game.toJSON(), access: accessFor(game, grantedSeats, signedInAs)});
     }
 
-    const allActivePlayers = getAllActivePlayers(game.players);
+    // Everyone has left: keep the game and its scores, so anyone can come back and carry on
+    if(getAllActivePlayers(game.players).length > 0){
 
-    // No Players including current in game
-    if((!allActivePlayers || allActivePlayers.length == 0)){
+        passTurnIfAway(game);
 
-        return removeGame(id, res);
-
+        handOverIfOwnerLeft(game);
     }
-
-    passTurnIfAway(game);
 
     // Someone left a paused game: if everyone who's left is back, carry on
     if(game.paused && getAllActivePlayers(game.players).every(player => player.back)){
@@ -382,7 +398,7 @@ async function applyPlayerChanges(id, newPlayers, playersToRemove, seatToken, ow
     return res.send({...game.toJSON(), access: accessFor(game, grantedSeats, signedInAs)});
 };
 
-export async function deleteGame(id, ownerToken, res, admin = false) {
+export async function deleteGame(id, ownerToken, res, admin = false, signedInAs = null) {
 
     let game;
 
@@ -400,7 +416,7 @@ export async function deleteGame(id, ownerToken, res, admin = false) {
     }
 
     // Finished games can be cleared by anyone; games in progress only by their creator or an admin
-    if(game.cardsLeft !== 0 && !admin && !isOwner(game, ownerToken)){
+    if(game.cardsLeft !== 0 && !admin && !isOwner(game, ownerToken, signedInAs)){
 
         return res.status(403).send({error: "Only the game's creator can delete it"});
     }
@@ -446,6 +462,33 @@ function accessFor(game, grantedSeats, signedInAs){
     return access;
 }
 
+// The creator has left: the next player still at the table takes over the controls. A new
+// owner token means the old one stops working; the new owner signs in to get it.
+function handOverIfOwnerLeft(game){
+
+    if(isLegacyGame(game)){
+
+        return;
+    }
+
+    const owner = findSeat(game, game.owner);
+
+    if(owner && owner.active){
+
+        return;
+    }
+
+    const next = getNextPlayer(game.owner, getAllActivePlayers(game.players, owner ? game.owner : null));
+
+    if(!next || next.name === game.owner){
+
+        return;
+    }
+
+    game.owner = next.name;
+    game.ownerToken = newToken();
+}
+
 // If the current player has left, the turn passes to the next player still in the game
 function passTurnIfAway(game){
 
@@ -465,7 +508,7 @@ function passTurnIfAway(game){
 // Pausing sends everyone away: each player is "back" once they open the game again.
 // Carrying on needs everyone back, unless withoutMissing is set: then whoever isn't
 // back leaves the game (their stats stay on the scoreboard).
-export async function setPaused(id, paused, withoutMissing, ownerToken, res) {
+export async function setPaused(id, paused, withoutMissing, ownerToken, res, signedInAs = null) {
 
     let game;
 
@@ -482,7 +525,7 @@ export async function setPaused(id, paused, withoutMissing, ownerToken, res) {
         return res.status(404).send();
     }
 
-    if(!isOwner(game, ownerToken)){
+    if(!isOwner(game, ownerToken, signedInAs)){
 
         return res.status(403).send({error: "Only the game's creator can pause or continue it"});
     }
@@ -521,6 +564,8 @@ export async function setPaused(id, paused, withoutMissing, ownerToken, res) {
         }
 
         passTurnIfAway(game);
+
+        handOverIfOwnerLeft(game);
 
         game.paused = false;
     }
@@ -574,7 +619,7 @@ export async function setLucky(id, playerName, on, seatToken, res) {
 }
 
 // Invite links for every seat: only the game's creator may see these
-export async function getInvites(id, ownerToken, res) {
+export async function getInvites(id, ownerToken, res, signedInAs = null) {
 
     let game;
 
@@ -591,7 +636,7 @@ export async function getInvites(id, ownerToken, res) {
         return res.status(404).send();
     }
 
-    if(isLegacyGame(game) || !isOwner(game, ownerToken)){
+    if(isLegacyGame(game) || !isOwner(game, ownerToken, signedInAs)){
 
         return res.status(403).send({error: "Only the game's creator can see invite links"});
     }

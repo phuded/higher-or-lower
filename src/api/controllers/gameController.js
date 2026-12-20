@@ -125,14 +125,14 @@ export async function deleteGame(req, res) {
     // The creator, or an admin (by admin token, or signed in as an admin player)
     const admin = isAdmin(req) || isAdminPlayer(playerFrom(req));
 
-    return sDeleteGame(id, ownerTokenFrom(req), res, admin);
+    return sDeleteGame(id, ownerTokenFrom(req), res, admin, playerFrom(req));
 };
 
 export async function setPaused(req, res) {
 
     const body = req.body || {};
 
-    return sSetPaused(req.params.id, body.paused === "true" || body.paused === true, body.withoutMissing === "true" || body.withoutMissing === true, ownerTokenFrom(req), res);
+    return sSetPaused(req.params.id, body.paused === "true" || body.paused === true, body.withoutMissing === "true" || body.withoutMissing === true, ownerTokenFrom(req), res, playerFrom(req));
 };
 
 export async function setLucky(req, res) {
@@ -149,5 +149,5 @@ export async function setLucky(req, res) {
 
 export async function getInvites(req, res) {
 
-    return sGetInvites(req.params.id, ownerTokenFrom(req), res);
+    return sGetInvites(req.params.id, ownerTokenFrom(req), res, playerFrom(req));
 };

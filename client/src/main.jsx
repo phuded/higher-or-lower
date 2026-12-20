@@ -3,6 +3,8 @@ import "@fontsource-variable/inter";
 import "@fontsource-variable/outfit";
 import "./styles.css";
 import {App} from "./App";
+import {showDebugPanel} from "./lib/debugPanel";
+import {keepClearOfFoldColumn} from "./lib/foldColumn";
 
 // A table left zoomed in (an accidental pinch or double-tap) hides the tabs and pans
 // sideways: open at normal size. Re-applying the viewport tag resets Safari's zoom.
@@ -15,4 +17,10 @@ if (window.visualViewport && window.visualViewport.scale > 1.01) {
   }
 }
 
+keepClearOfFoldColumn();
+
 createRoot(document.getElementById("root")).render(<App />);
+
+if (new URLSearchParams(window.location.search).has("debug")) {
+  window.setTimeout(showDebugPanel, 800);
+}

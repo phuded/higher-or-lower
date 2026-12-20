@@ -55,7 +55,9 @@ export function App() {
   const hasSeat = Boolean(game) && (!game.secured || Boolean(seatToken(game._id, loggedInPlayer)));
   const canPlay = isGameActive && !gameOver && !game.paused && !cardAnimation && hasSeat && (game.playAsAnyone || currentPlayer === loggedInPlayer);
   // The creator's device holds the owner token (games from before tokens: the named owner)
-  const isGameOwner = Boolean(game) && (game.secured ? Boolean(ownerToken(game._id)) : game.owner === loggedInPlayer);
+  // The owner runs the table: signed in as them (the owner changes if they leave), or holding
+  // the owner token from the device that made the game
+  const isGameOwner = Boolean(game) && game.owner === loggedInPlayer && (!game.secured || Boolean(ownerToken(game._id) || playerToken(loggedInPlayer)));
   const canBet = canPlay && (game.betAnyCard || (currentCard?.value > 5 && currentCard?.value < 11));
   const maxBet = game?.limitBetsToOne ? 1 : 4;
 
@@ -180,6 +182,12 @@ export function App() {
         markJoined(added);
       }
       removed.forEach((name) => showNotice(`${name} left the game.`));
+      // The creator left: the next player at the table now runs it
+      const newOwner = data.game?.owner;
+      const oldOwner = gameRef.current?.owner;
+      if (newOwner && oldOwner && newOwner !== oldOwner) {
+        showNotice(`${oldOwner} left. ${newOwner === me ? "You're" : `${newOwner} is`} in charge of the table now.`, newOwner === me ? "turn" : "default", 5000);
+      }
       if ((data.playerUpdates.removed || []).includes(me)) {
         showNotice("You've been taken out of this game. Open your link again to rejoin.", "error", 6000);
       }
@@ -412,8 +420,8 @@ export function App() {
     setLoading((state) => ({...state, game: true, joining: gameToJoin._id}));
     try {
       await joinGame(gameToJoin._id, me.name);
-    } catch {
-      showNotice("Couldn't join that game.", "error");
+    } catch (error) {
+      showNotice(error.data?.over ? `${tableName(gameToJoin)} has finished.` : "Couldn't join that game.", "error");
       void loadGames();
     } finally {
       setLoading((state) => ({...state, game: false, joining: null}));

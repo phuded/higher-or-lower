@@ -32,7 +32,7 @@ html {
 body {
   margin: 0;
   /* Keep clear of anything the phone reserves at the sides (notches, status columns) */
-  padding-right: env(safe-area-inset-right);
+  padding-right: calc(env(safe-area-inset-right) + var(--fold-column, 0px));
   padding-left: env(safe-area-inset-left);
   overscroll-behavior: none;
   overflow-x: hidden;
@@ -213,7 +213,7 @@ label {
 
 .bottom-nav {
   position: fixed;
-  right: calc(0.75rem + env(safe-area-inset-right) + var(--right-gutter, 0px));
+  right: calc(0.75rem + env(safe-area-inset-right) + var(--fold-column, 0px));
   bottom: calc(0.75rem + env(safe-area-inset-bottom));
   left: calc(0.75rem + env(safe-area-inset-left));
   z-index: 30;
@@ -607,6 +607,15 @@ label {
   }
 }
 
+/* Phones of ordinary height: the card gets the room the "Is the next card higher or
+   lower?" line and the who's-here row took (the table list below shows who's here) */
+@media (max-height: 800px) and (max-width: 640px) {
+  .felt-strip,
+  .felt-sub.is-question {
+    display: none !important;
+  }
+}
+
 /* Short and narrow (small phones): a little less padding everywhere */
 @media (max-height: 700px) and (max-width: 640px) {
   .felt-strip,
@@ -622,15 +631,8 @@ label {
 /* Short and narrow (a folding phone's outer screen, small phones with browser bars):
    tabs stay at the bottom, everything else tightens so the cards keep their room */
 @media (max-height: 600px) and (max-width: 599px) {
-  /* The iPhone Duo's closed screen can't be used at its right-hand edge: keep everything
-     (buttons, the bottom tabs, the hidden corner) clear of it */
-  :root {
-    --right-gutter: 1.25rem;
-  }
-
-  body {
-    padding-right: calc(env(safe-area-inset-right) + var(--right-gutter));
-  }
+  /* On the iPhone Duo's closed screen Safari keeps the page to the left of its own control
+     column, so no extra right-hand gap is needed (one made the page lopsided) */
 
   .app-header-inner {
     padding-top: 0.375rem !important;
@@ -1384,7 +1386,7 @@ button.table-pill:hover {
      can briefly sit on the "Your turn at X's table" bar; taps pass through it. */
   position: fixed;
   top: calc(env(safe-area-inset-top) + 0.4rem);
-  left: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right) - var(--right-gutter, 0px)) / 2);
+  left: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right) - var(--fold-column, 0px)) / 2);
   z-index: 60;
   pointer-events: none;
   display: flex;
@@ -1433,7 +1435,7 @@ button.table-pill:hover {
 .turn-elsewhere {
   position: fixed;
   top: calc(env(safe-area-inset-top) + 0.4rem);
-  left: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right) - var(--right-gutter, 0px)) / 2);
+  left: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right) - var(--fold-column, 0px)) / 2);
   z-index: 40;
   display: flex;
   width: min(26rem, calc(100% - 1.5rem));

@@ -36,7 +36,7 @@ export function GameScreen({game, players, loggedInPlayer, online, recentlyJoine
             <h1 className="truncate font-display text-2xl font-extrabold text-white sm:text-3xl">
               {gameOver ? "Game over" : paused ? "Paused" : isMyTurn ? "Your turn" : `${game.currentPlayerName}'s turn`}
             </h1>
-            <p className="felt-sub mt-1 text-sm text-emerald-100/70">
+            <p className={cn("felt-sub mt-1 text-sm text-emerald-100/70", !gameOver && !paused && !waiting && "is-question")}>
               {gameOver
                 ? leader ? `${leader.name} takes the crown.` : "That's the deck."
                 : paused

@@ -294,4 +294,60 @@ describe("live game", {skip: !mongoUp && "MongoDB is not running on localhost:27
         assert.equal((await api(`/api/games/${game._id}`)).status, 404);
     });
 
+    test("the creator leaving hands the table on; everyone leaving keeps the game", async () => {
+
+        const sign = async name => (await api("/api/session", {method: "POST", body: {name, pin: "1122"}})).body.token;
+        const [pat, quin] = [await sign("pat"), await sign("quin")];
+        const body = [["name", "handover"], ["owner", "pat"], ["players[]", "pat"], ["drinkType", "finger"], ["playAsAnyone", "false"], ["removeCards", "true"], ["wholePack", "false"], ["betAnyCard", "true"], ["limitBetsToOne", "false"]];
+        const game = (await api("/api/games", {method: "POST", headers: {"X-Player-Token": pat}, body})).body;
+        const oldOwnerToken = game.access.owner;
+        const joined = await api(`/api/games/${game._id}/players`, {method: "PUT", headers: {"X-Player-Token": quin}, body: {"players[]": "quin"}});
+        assert.equal(joined.status, 200);
+
+        const left = await api(`/api/games/${game._id}/players`, {method: "PUT", headers: {"X-Player-Token": pat}, body: {"playersToRemove[]": "pat"}});
+        assert.equal(left.body.owner, "quin", "the next player takes over");
+        assert.equal((await api(`/api/games/${game._id}/pause`, {method: "PUT", headers: {"X-Owner-Token": oldOwnerToken}, body: {paused: "true"}})).status, 403, "the old owner token stops working");
+        assert.equal((await api(`/api/games/${game._id}/pause`, {method: "PUT", headers: {"X-Player-Token": quin}, body: {paused: "true"}})).status, 200, "the new owner can pause");
+
+        const gone = await api(`/api/games/${game._id}/players`, {method: "PUT", headers: {"X-Player-Token": quin}, body: {"playersToRemove[]": "quin"}});
+        assert.equal(gone.status, 200);
+        const kept = await api(`/api/games/${game._id}`);
+        assert.equal(kept.status, 200, "an empty game is kept, scores and all");
+
+        const back = await api(`/api/games/${game._id}/players`, {method: "PUT", headers: {"X-Player-Token": pat}, body: {"players[]": "pat"}});
+        assert.equal(back.status, 200, "and anyone can come back to it");
+        assert.equal(back.body.currentPlayerName, "pat");
+    });
+
+    test("bets only on 6 to 10 unless any card is allowed; no joining a finished game", async () => {
+
+        const ria = (await api("/api/session", {method: "POST", body: {name: "ria", pin: "3344"}})).body.token;
+        const tom = (await api("/api/session", {method: "POST", body: {name: "tom", pin: "3344"}})).body.token;
+        const body = [["name", "bets"], ["owner", "ria"], ["players[]", "ria"], ["drinkType", "finger"], ["playAsAnyone", "false"], ["removeCards", "true"], ["wholePack", "false"], ["betAnyCard", "false"], ["limitBetsToOne", "false"]];
+        const game = (await api("/api/games", {method: "POST", headers: {"X-Player-Token": ria}, body})).body;
+        const seat = game.access.seats.ria;
+        const turn = async bet => {
+            const now = (await api(`/api/games/${game._id}`)).body;
+            const response = await api(`/api/games/${game._id}`, {method: "PUT", headers: {"X-Seat-Token": seat}, body: {guess: String(now.currentCard.value < 8), bet: String(bet), playerName: "ria", loggedInPlayerName: "ria"}});
+            return {now, response};
+        };
+
+        let checkedOutside = false;
+        for (let i = 0; i < 12; i++) {
+            const now = (await api(`/api/games/${game._id}`)).body;
+            const middle = now.currentCard.value >= 6 && now.currentCard.value <= 10;
+            if (!middle && !checkedOutside) {
+                assert.equal((await turn(2)).response.status, 400, "no bets on cards outside 6 to 10");
+                checkedOutside = true;
+            }
+            assert.equal((await turn(middle ? 2 : 0)).response.status, 200, middle ? "bets allowed on 6 to 10" : "no-bet turns fine");
+        }
+        assert.ok(checkedOutside, "saw a card outside 6 to 10");
+        assert.equal((await api(`/api/games/${game._id}`)).body.cardsLeft, 0);
+
+        const late = await api(`/api/games/${game._id}/players`, {method: "PUT", headers: {"X-Player-Token": tom}, body: {"players[]": "tom"}});
+        assert.equal(late.status, 409);
+        assert.equal(late.body.over, true);
+    });
+
 });
