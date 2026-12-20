@@ -17,6 +17,8 @@ export const defaultOptions = {
 };
 
 // How long a wrong card stays in view, after it has landed, before the drink pop-up
+// How long a turn's card slide and flip takes (matches the card animations in styles.css)
+export const CARD_FLIP_MS = 1400;
 export const WRONG_CARD_PAUSE_MS = 1300;
 
 export const initialSetup = {

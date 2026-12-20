@@ -4,7 +4,7 @@ import {accessHeaders, gameLink, inviteLink, ownerToken, playerToken, rememberSe
 import {cn} from "./lib/utils";
 import {useLiveGame} from "./live";
 import {api, formBody} from "./lib/api";
-import {WRONG_CARD_PAUSE_MS, initialSetup, gameLabel, tableName, yourTurnElsewhere, guessCount, isNewerGame, sameCard, drinkText, preload, setCookie, getCookie} from "./lib/game";
+import {CARD_FLIP_MS, WRONG_CARD_PAUSE_MS, initialSetup, gameLabel, tableName, yourTurnElsewhere, guessCount, isNewerGame, sameCard, drinkText, preload, setCookie, getCookie} from "./lib/game";
 import {Avatar, Logo, TabButton, Toast} from "./components/ui";
 import {DrinkDialog} from "./components/DrinkDialog";
 import {Button} from "./components/button";
@@ -577,7 +577,7 @@ export function App() {
 
     queueAnimationTimer(() => {
       setCardAnimation((animation) => animation ? {...animation, revealing: true} : animation);
-    }, 1800);
+    }, CARD_FLIP_MS);
 
     queueAnimationTimer(() => {
       // Someone may already have played the next turn while the card was flipping
@@ -604,7 +604,7 @@ export function App() {
           });
         }, WRONG_CARD_PAUSE_MS);
       }
-    }, 1800);
+    }, CARD_FLIP_MS);
   }
 
   function queueAnimationTimer(callback, delay) {

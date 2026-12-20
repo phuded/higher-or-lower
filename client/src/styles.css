@@ -1228,25 +1228,25 @@ button.table-pill:hover {
 }
 
 .card-track-slide {
-  animation: card-lane-slide 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  animation: card-lane-slide 0.4s cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
 .card-track-slide > .card-face:nth-child(2) {
-  animation: card-dim 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  animation: card-dim 0.4s cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
 .card-track-first > .card-face:first-child {
-  animation: card-dim 0.5s cubic-bezier(0.4, 0, 0.2, 1) 1.2s forwards;
+  animation: card-dim 0.4s cubic-bezier(0.4, 0, 0.2, 1) 0.95s forwards;
 }
 
 .card-face-entering {
   opacity: 0;
   transform-origin: center;
-  animation: card-spin-appear 1.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  animation: card-spin-appear 1s cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
 .card-face-entering-delayed {
-  animation-delay: 0.5s;
+  animation-delay: 0.4s;
 }
 
 @keyframes card-lane-slide {
