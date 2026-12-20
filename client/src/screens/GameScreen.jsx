@@ -33,7 +33,7 @@ export function GameScreen({game, players, loggedInPlayer, online, recentlyJoine
             {/* The result sits here, above the heading, so it never covers a card */}
             <div className="result-line">
               {!paused && (displayStatus === true || displayStatus === false)
-                ? <ResultBadge status={displayStatus} who={cardAnimation ? game.currentPlayerName : game.lastPlayerName} me={loggedInPlayer} />
+                ? <ResultBadge status={displayStatus} />
                 : <p className="eyebrow truncate">{tableName(game)}</p>}
             </div>
             {/* One line of fixed height, whatever the name: a heading that grew to two lines
