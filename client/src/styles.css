@@ -664,8 +664,10 @@ body:has(input:not([type="checkbox"], [type="radio"]):focus, textarea:focus) .bo
 /* Phones of ordinary height: the card gets the room the "Is the next card higher or
    lower?" line and the who's-here row took (the table list below shows who's here) */
 @media (max-height: 800px) and (max-width: 640px) {
+  /* All of the line under the heading, not just the question: "Waiting for…" coming and
+     going each turn changed the cards' room, so they resized */
   .felt-strip,
-  .felt-sub.is-question {
+  .felt-sub {
     display: none !important;
   }
 }
@@ -793,6 +795,18 @@ body:has(input:not([type="checkbox"], [type="radio"]):focus, textarea:focus) .bo
 .table-pill.is-highlight {
   border-color: rgb(245 185 66 / 0.5);
   color: var(--color-gold);
+}
+
+.felt-title {
+  height: 2rem;
+  line-height: 2rem;
+}
+
+@media (min-width: 640px) {
+  .felt-title {
+    height: 2.5rem;
+    line-height: 2.5rem;
+  }
 }
 
 .result-line {
@@ -1458,6 +1472,16 @@ button.table-pill:hover {
   animation: card-dim 0.4s cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
+/* First move of a game: the lone card glides from the middle to the left instead of jumping */
+.card-track-first {
+  animation: card-lane-make-room 0.4s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+@keyframes card-lane-make-room {
+  0% { transform: translateX(calc((var(--card-width) + var(--card-gap)) / 2)); }
+  100% { transform: translateX(0); }
+}
+
 .card-track-first > .card-face:first-child {
   animation: card-dim 0.4s cubic-bezier(0.4, 0, 0.2, 1) 0.95s forwards;
 }
@@ -1477,10 +1501,11 @@ button.table-pill:hover {
   100% { transform: translateX(calc((var(--card-width) + var(--card-gap)) * -1)); }
 }
 
+/* Ends exactly as .card-face.is-previous looks, so there's no snap when the animation hands over */
 @keyframes card-dim {
   to {
-    filter: brightness(0.7) saturate(0.8);
-    transform: scale(0.92) rotate(-3deg);
+    filter: brightness(0.6) saturate(0.7);
+    transform: scale(0.86) rotate(-3deg);
   }
 }
 

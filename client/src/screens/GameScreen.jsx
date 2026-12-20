@@ -21,6 +21,7 @@ export function GameScreen({game, players, loggedInPlayer, online, recentlyJoine
   const currentAway = !gameOver && !isMyTurn && connection === "live" && !isOnline(game.currentPlayerName);
   const activePlayers = players.filter((player) => player.active);
   const onlineCount = activePlayers.filter((player) => isOnline(player.name)).length;
+  const heading = gameOver ? "Game over" : paused ? "Paused" : isMyTurn ? "Your turn" : `${game.currentPlayerName}'s turn`;
   const cardAreaRef = useRef(null);
   const fit = useFitCards(cardAreaRef);
 
@@ -35,10 +36,12 @@ export function GameScreen({game, players, loggedInPlayer, online, recentlyJoine
                 ? <ResultBadge status={displayStatus} who={cardAnimation ? game.currentPlayerName : game.lastPlayerName} me={loggedInPlayer} />
                 : <p className="eyebrow truncate">{tableName(game)}</p>}
             </div>
-            <h1 className="font-display text-2xl leading-tight font-extrabold break-words text-white sm:text-3xl">
-              {gameOver ? "Game over" : paused ? "Paused" : isMyTurn ? "Your turn" : `${game.currentPlayerName}'s turn`}
+            {/* One line of fixed height, whatever the name: a heading that grew to two lines
+                squeezed the cards, so they shrank and grew again every turn */}
+            <h1 className={cn("felt-title truncate font-display font-extrabold text-white", headingSize(heading))}>
+              {heading}
             </h1>
-            <p className={cn("felt-sub mt-1 text-sm text-emerald-100/70", !gameOver && !paused && !waiting && "is-question")}>
+            <p className={cn("felt-sub mt-1 truncate text-sm text-emerald-100/70", !gameOver && !paused && !waiting && "is-question")}>
               {gameOver
                 ? leader ? `${leader.name} takes the crown.` : "That's the deck."
                 : paused
@@ -268,6 +271,13 @@ function PausedLobby({game, players, loggedInPlayer, isOnline, isOwner, onContin
 
 // Size the cards from the space the table actually has left, in both directions,
 // so the card area always fits the screen (phone, iPad, laptop, portrait or landscape).
+// Long names get a smaller heading rather than a second line
+function headingSize(text) {
+  if (text.length > 16) return "text-lg sm:text-2xl";
+  if (text.length > 11) return "text-xl sm:text-3xl";
+  return "text-2xl sm:text-3xl";
+}
+
 export function useFitCards(ref) {
   const [fit, setFit] = useState({width: null, showDeck: false});
 
