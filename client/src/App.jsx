@@ -587,6 +587,8 @@ export function App() {
     if (!game) return;
     const previousPlayer = game.currentPlayerName;
     const previousCard = game.currentCard;
+    // With nothing in the pot or bet, the pop-up just says "Drink!" (it still counts as one)
+    const staked = (game.bet || 0) + currentBet;
     const previousLeftCard = cardLane.current && sameCard(cardLane.current, previousCard) ? cardLane.left : null;
     const shownCard = game.currentCard;
     let nextGame;
@@ -649,7 +651,7 @@ export function App() {
           sounds.drink();
           setDrinkDialog({
             playerName: previousPlayer,
-            amount: nextGame.fingersToDrink,
+            amount: staked > 0 ? nextGame.fingersToDrink : 0,
             type: nextGame.drinkType,
             image: `/images/drink${Math.floor(Math.random() * 6) + 1}.jpg`
           });

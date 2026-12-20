@@ -230,6 +230,13 @@ body:has(input:not([type="checkbox"], [type="radio"]):focus, textarea:focus) .bo
   }
 }
 
+/* Room under the page for the bottom bar, which sits above the home-bar area in a home-screen app */
+@media (max-width: 767px) {
+  .app-main {
+    padding-bottom: calc(7.5rem + env(safe-area-inset-bottom));
+  }
+}
+
 .bottom-nav-item {
   display: grid;
   justify-items: center;
@@ -251,18 +258,44 @@ body:has(input:not([type="checkbox"], [type="radio"]):focus, textarea:focus) .bo
 /* Forms                                                               */
 /* ------------------------------------------------------------------ */
 
-.pin-input {
-  text-align: center;
-  font-size: 1.25rem;
-  letter-spacing: 0.5em;
-  font-variant-numeric: tabular-nums;
-  /* Dots, not digits; the web font has no dot glyph (iOS drew striped boxes), so use the system font */
-  -webkit-text-security: disc;
-  font-family: -apple-system, system-ui, sans-serif;
+.pin-box {
+  position: relative;
 }
 
-.pin-input::placeholder {
-  -webkit-text-security: none;
+/* The digits stay in the field (so typing, paste and the number pad work) but are invisible;
+   the dots drawn over it show how many are in */
+.pin-input {
+  color: transparent !important;
+  caret-color: transparent;
+  text-align: center;
+  letter-spacing: 1em;
+}
+
+.pin-input::selection {
+  background: transparent;
+}
+
+.pin-dots {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9rem;
+}
+
+.pin-dot {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 999px;
+  border: 2px solid rgb(209 250 229 / 0.35);
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.pin-dot.is-filled {
+  border-color: white;
+  background: white;
 }
 
 .input {

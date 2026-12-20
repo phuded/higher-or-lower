@@ -196,6 +196,15 @@ describe("handing out drinks", () => {
         assert.equal(game.pendingHandouts.length, 0);
     });
 
+    test("a wrong guess with nothing bet still counts as one drink", () => {
+
+        const game = makeGame({current: 5, next: [9]});
+        rules.playTurn(game, false, 0);
+        assert.equal(game.fingersToDrink, 1);
+        assert.equal(stats(game, "ana").totalDrank, 1);
+        assert.equal(stats(game, "ana").fingersDrank, 1);
+    });
+
     test("a wrong guess adds the drink to the player's total for the game", () => {
 
         const game = makeGame({current: 9, next: [12], players: ["ana", "ben"], bet: 2});

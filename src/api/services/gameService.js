@@ -884,8 +884,8 @@ function playTurn(game, guess, bet){
     }
     else{
 
-        // Set fingers to drink as current bet plus latest bet
-        fingersToDrink = game.bet + bet;
+        // Set fingers to drink as current bet plus latest bet; with nothing bet it's still a drink
+        fingersToDrink = Math.max(1, game.bet + bet);
 
         // Reset bet
         game.bet = 0

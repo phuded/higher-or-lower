@@ -466,6 +466,7 @@ function SignInForm({initialName, players, current, onSignIn, onCancel, onSignOu
           </datalist>
         </Field>
         <Field label={known ? "Your PIN" : cleanName ? "Pick a 4-digit PIN" : "4-digit PIN"}>
+          <div className="pin-box">
           <input
             ref={pinRef}
             className="input pin-input"
@@ -481,8 +482,13 @@ function SignInForm({initialName, players, current, onSignIn, onCancel, onSignOu
             spellCheck={false}
             value={pin}
             onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))}
-            placeholder="••••"
+            aria-label="PIN"
           />
+          {/* Our own dots: iPhones drew the browser's masked digits as striped blocks */}
+          <span className="pin-dots" aria-hidden="true">
+            {[0, 1, 2, 3].map((slot) => <span key={slot} className={cn("pin-dot", slot < pin.length && "is-filled")} />)}
+          </span>
+          </div>
         </Field>
       </div>
       {error && <p className="text-sm font-semibold text-red-300" role="alert">{error}</p>}
