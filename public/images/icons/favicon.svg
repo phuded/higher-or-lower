@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 130 130"><rect width="130" height="130" rx="28" fill="#0b3b26"/><g transform="translate(65 66) scale(0.9) translate(-67 -60)">
+<g transform="rotate(-16 41 42)">
+<rect x="16" y="6" width="50" height="72" rx="6" fill="#c8323a" stroke="#fdf8ee" stroke-width="2.5"/>
+<rect x="22" y="12" width="38" height="60" rx="3" fill="none" stroke="#fdf8ee" stroke-opacity="0.5" stroke-width="1.2"/>
+</g>
+<g transform="rotate(16 91 44)">
+<rect x="66" y="4" width="50" height="72" rx="6" fill="#fdf8ee"/>
+<text x="72" y="20" fill="#1a1a1a" font-size="13" font-family="-apple-system,Helvetica,Arial,sans-serif" font-weight="600">A</text>
+<text x="72" y="31" fill="#1a1a1a" font-size="11" font-family="-apple-system,Helvetica,Arial,sans-serif">♠</text>
+</g>
+<path d="M38 48 L92 48 L86 116 L44 116 Z" fill="#e9a23b" stroke="#fdf8ee" stroke-width="2.5" stroke-linejoin="round"/>
+<line x1="47" y1="60" x2="51" y2="106" stroke="#fff" stroke-opacity="0.45" stroke-width="3" stroke-linecap="round"/>
+<rect x="36" y="40" width="58" height="15" rx="7.5" fill="#fff"/>
+<circle cx="46" cy="40" r="7" fill="#fff"/><circle cx="60" cy="37" r="8" fill="#fff"/><circle cx="76" cy="39" r="7" fill="#fff"/><circle cx="87" cy="42" r="5" fill="#fff"/>
+<circle cx="64" cy="84" r="1.8" fill="#fff3d0"/><circle cx="72" cy="98" r="1.8" fill="#fff3d0"/><circle cx="59" cy="104" r="1.8" fill="#fff3d0"/>
+</g></svg>
