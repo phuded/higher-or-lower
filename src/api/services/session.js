@@ -15,7 +15,9 @@ const TOKEN_DAYS = 365;
 const MAX_FAILS = 5;
 const LOCK_MS = 15 * 60 * 1000;
 
-const fails = new Map();   // name -> {count, until}
+// Wrong PINs are counted per name *and* network address: someone guessing at your name
+// locks out their own phone, not you on yours
+const fails = new Map();   // "name|ip" -> {count, until}
 
 let secret = null;
 
@@ -96,7 +98,8 @@ export async function signIn(req, res) {
         return res.status(400).send({error: "Your PIN is 4 digits."});
     }
 
-    const lock = fails.get(name);
+    const failKey = `${name}|${req.ip}`;
+    const lock = fails.get(failKey);
 
     if (lock && lock.count >= MAX_FAILS && lock.until > Date.now()) {
 
@@ -132,12 +135,12 @@ export async function signIn(req, res) {
         const entry = lock && lock.until > Date.now() ? lock : {count: 0, until: 0};
         entry.count += 1;
         entry.until = Date.now() + LOCK_MS;
-        fails.set(name, entry);
+        fails.set(failKey, entry);
 
         return res.status(401).send({error: "Wrong PIN for that name.", triesLeft: Math.max(0, MAX_FAILS - entry.count)});
     }
 
-    fails.delete(name);
+    fails.delete(failKey);
 
     return res.send({player, token: playerToken(name), admin: isAdminPlayer(name)});
 }

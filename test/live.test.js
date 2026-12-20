@@ -89,6 +89,8 @@ describe("live game", {skip: !mongoUp && "MongoDB is not running on localhost:27
             assert.equal((await signIn("cat", "0000")).status, 401);
         }
         assert.equal((await signIn("cat", "4321")).status, 429, "locked after 5 wrong PINs, even with the right one");
+        const elsewhere = await api("/api/session", {method: "POST", body: {name: "cat", pin: "4321"}, headers: {"X-Forwarded-For": "203.0.113.9"}});
+        assert.equal(elsewhere.status, 200, "someone else's wrong guesses don't lock cat out on her own phone");
 
         const listed = await api("/api/players");
         assert.ok(!JSON.stringify(listed.body).includes("scrypt"), "no PIN hashes in the player list");

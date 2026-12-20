@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from "react";
+import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {ListOrdered, Play, Spade, Trophy} from "lucide-react";
 import {accessHeaders, gameLink, inviteLink, ownerToken, playerToken, rememberSeat, rememberedSeat, saveAccess, saveSignIn, seatToken, signedInPlayer, signOut, takeInviteToken} from "./access";
 import {cn} from "./lib/utils";
@@ -73,6 +73,14 @@ export function App() {
     gameRef.current = game;
   }, [game]);
 
+  // A new screen (another tab, the menu, a different table) opens at the top. Without
+  // this, starting or joining a game from low down the menu kept that scroll position and
+  // opened the table scrolled to the bottom, with the cards and buttons off screen.
+  const screenKey = `${activeTab}|${showMenu ? "menu" : game?._id || "setup"}`;
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [screenKey]);
+
   // Apply a game state pushed by the server or fetched on reconnect. Older states are ignored,
   // so a late or repeated message can never roll the table back.
   const applyRemoteGame = useCallback((next) => {
@@ -110,11 +118,15 @@ export function App() {
     }
 
     const turnTaken = previous && guessCount(next) > guessCount(previous);
-    if (turnTaken && next.status === false && next.fingersToDrink > 0) {
-      showNotice(`${previous.currentPlayerName} drinks ${drinkText(next.fingersToDrink, next.drinkType)}.`, "default", 3500);
-    } else if (turnTaken && next.cardsLeft > 0 && next.currentPlayerName === me && previous.currentPlayerName !== me) {
-      showNotice("Your turn!", "turn", 3000);
+    const drinks = turnTaken && next.status === false
+      ? `${previous.currentPlayerName} drinks${next.fingersToDrink > 0 ? ` ${drinkText(next.fingersToDrink, next.drinkType)}` : ""}.`
+      : null;
+    // "Your turn" also when the player before you got it wrong: that's when it's easiest to miss
+    if (turnTaken && next.cardsLeft > 0 && next.currentPlayerName === me && previous.currentPlayerName !== me) {
+      showNotice(drinks ? `${drinks} Your turn!` : "Your turn!", "turn", drinks ? 4000 : 3000);
       navigator.vibrate?.(120);
+    } else if (drinks) {
+      showNotice(drinks, "default", 3500);
     }
   }, [showNotice]);
 
@@ -728,7 +740,7 @@ export function App() {
             <>
             {turnElsewhere && (
               <div className="turn-elsewhere" role="status">
-                <span className="min-w-0 truncate">Your turn at <b>{tableName(turnElsewhere)}</b></span>
+                <span className="min-w-0 truncate">Your turn at {tableName(turnElsewhere) === tableName(game) ? "another " : ""}<b>{tableName(turnElsewhere)}</b></span>
                 <Button size="sm" onClick={() => playGame(turnElsewhere)}>Go</Button>
               </div>
             )}
