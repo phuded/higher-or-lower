@@ -170,38 +170,14 @@ label {
 /* Navigation                                                          */
 /* ------------------------------------------------------------------ */
 
+/* The home-screen icon, as the header's logo */
 .logo {
-  position: relative;
   display: block;
   width: 2.5rem;
   height: 2.5rem;
   flex: none;
-}
-
-.logo-card {
-  position: absolute;
-  display: grid;
-  width: 1.75rem;
-  height: 2.35rem;
-  place-items: center;
-  border-radius: 0.4rem;
-}
-
-.logo-card-back {
-  left: 0;
-  top: 0.15rem;
-  transform: rotate(-12deg);
-  background: linear-gradient(135deg, #b91c1c, #7f1d1d);
-  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.85) inset;
-}
-
-.logo-card-front {
-  right: 0;
-  top: 0;
-  transform: rotate(8deg);
-  background: #fffdf7;
-  color: var(--color-felt-800);
-  box-shadow: 0 6px 14px rgb(0 0 0 / 0.4);
+  border-radius: 0.6rem;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.35);
 }
 
 .tab {

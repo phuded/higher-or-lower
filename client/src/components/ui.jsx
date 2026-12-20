@@ -1,4 +1,4 @@
-import {ArrowLeft, Beer, Check, ChevronsUpDown, Loader2, Spade, UserPlus, X} from "lucide-react";
+import {ArrowLeft, Beer, Check, Loader2, Spade, UserPlus, X} from "lucide-react";
 import {Button} from "./button";
 import {cn} from "../lib/utils";
 
@@ -142,10 +142,7 @@ export function Avatar({name = "", size = "md", ring}) {
 
 export function Logo() {
   return (
-    <span className="logo" aria-hidden="true">
-      <span className="logo-card logo-card-back" />
-      <span className="logo-card logo-card-front"><ChevronsUpDown size={18} strokeWidth={2.75} /></span>
-    </span>
+    <img className="logo" src="/images/icons/logo-120.png?v=2" alt="" width="40" height="40" />
   );
 }
 
