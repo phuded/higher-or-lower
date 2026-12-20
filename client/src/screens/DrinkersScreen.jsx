@@ -5,8 +5,8 @@ import {Empty, Avatar} from "../components/ui";
 
 // Every number but the total is a player's all-time record
 const stats = [
-  {key: "maxFingers", sort: "Biggest drink", short: "Biggest", colour: "text-gold", meaning: "the most drunk in one go"},
-  {key: "totalDrinks", sort: "Total drinks", short: "Total", colour: "text-amber-200", meaning: "all drinks added up, since 20 Dec 2026"},
+  {key: "maxFingers", sort: "Biggest drink", short: "Biggest drink", colour: "text-gold", meaning: "the most drunk in one go"},
+  {key: "totalDrinks", sort: "Total drinks", short: "Total drinks", colour: "text-amber-200", meaning: "all drinks added up, since 20 Dec 2026"},
   {key: "maxCorrect", sort: "Best run", short: "Best run", colour: "text-emerald-300", meaning: "right guesses in a row"},
   {key: "maxIncorrect", sort: "Worst run", short: "Worst run", colour: "text-rose-300", meaning: "wrong guesses in a row"}
 ];
