@@ -912,34 +912,31 @@ label {
 .presence-dot.is-away { background: #64748b; }
 .presence-dot.is-turn { box-shadow: 0 0 0 2px var(--color-gold); }
 
-/* The hidden cheat: an invisible tap zone in the table's bottom-right corner */
-.cheat-zone {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  z-index: 5;
-  width: 1.5rem;
-  height: 1.5rem;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  -webkit-tap-highlight-color: transparent;
-  cursor: default;
-}
-
-.cheat-zone:focus {
-  outline: none;
-}
-
-.cheat-zone.is-armed::after {
-  content: "";
-  position: absolute;
-  right: 0.45rem;
-  bottom: 0.45rem;
-  width: 3px;
-  height: 3px;
+/* "Put it on your home screen" */
+.install-close {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  place-items: center;
   border-radius: 999px;
-  background: rgb(250 204 21 / 0.55);
+  color: rgb(209 250 229 / 0.55);
+  cursor: pointer;
+}
+
+.install-close:hover {
+  background: rgb(255 255 255 / 0.08);
+  color: white;
+}
+
+.install-steps {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding-left: 1.4rem;
+  list-style: decimal;
+  font-size: 0.9rem;
+  color: rgb(236 253 245 / 0.85);
 }
 
 /* Paused game: who's back */

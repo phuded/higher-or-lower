@@ -6,6 +6,7 @@ import {cn} from "../lib/utils";
 import {drinkOptions, activePlayers, tableName} from "../lib/game";
 import {SetupCard, SummaryRow, Sheet, Empty, Field, PlayerName, Avatar} from "../components/ui";
 import {PlayingCard} from "../components/cards";
+import {InstallCard} from "../components/install";
 
 export const drinkIcons = {
   drink_beer_draught: Beer,
@@ -120,6 +121,8 @@ export function SetupScreen(props) {
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
       <section className="grid gap-4">
         <Hero />
+
+        <InstallCard />
 
         <ActiveGames
           games={games}

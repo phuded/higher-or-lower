@@ -6,7 +6,7 @@ import {activePlayers, tableName} from "../lib/game";
 import {ConnectionPill, PresenceDot, TablePill, InfoTile, ProgressBar, Avatar} from "../components/ui";
 import {ResultBadge, DeckStack, CardLane} from "../components/cards";
 
-export function GameScreen({game, players, loggedInPlayer, online, recentlyJoined, connection, onCopyInvite, currentBet, maxBet, canPlay, canBet, cardAnimation, cardLane, onBet, onPlay, onBack, onLeave, isOwner, onPause, onContinue, onRemovePlayer, onImBack, lucky, onCheat, onCopyGameLink, onShowScores}) {
+export function GameScreen({game, players, loggedInPlayer, online, recentlyJoined, connection, onCopyInvite, currentBet, maxBet, canPlay, canBet, cardAnimation, cardLane, onBet, onPlay, onBack, onLeave, isOwner, onPause, onContinue, onRemovePlayer, onImBack, onCopyGameLink, onShowScores}) {
   const displayStatus = cardAnimation ? (cardAnimation.revealing ? cardAnimation.status : undefined) : game.status;
   const gameOver = game.cardsLeft === 0;
   const isMyTurn = game.currentPlayerName === loggedInPlayer;
@@ -104,11 +104,6 @@ export function GameScreen({game, players, loggedInPlayer, online, recentlyJoine
             </div>
           )}
         </div>
-
-        {/* Nothing to see here: the hidden cheat. A faint dot shows on your own screen when it's armed. */}
-        {!gameOver && (
-          <button type="button" className={cn("cheat-zone", lucky && "is-armed")} tabIndex={-1} aria-hidden="true" onClick={onCheat} />
-        )}
 
         {!gameOver && !paused && (
           <div className="felt-controls">

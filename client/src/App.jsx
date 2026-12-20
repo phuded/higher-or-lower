@@ -22,8 +22,6 @@ export function App() {
   const [loggedInPlayer, setLoggedInPlayer] = useState("");
   const [currentBet, setCurrentBet] = useState(0);
   const [cardAnimation, setCardAnimation] = useState(null);
-  // The hidden cheat: armed on this device for this player's next guess
-  const [lucky, setLucky] = useState(false);
   // Signed in as an admin (the server decides): can delete any game
   const [isAdmin, setIsAdmin] = useState(false);
   // Opened a game link for a player who isn't signed in here: rejoin once they sign in
@@ -521,7 +519,6 @@ export function App() {
     setLoggedInPlayer(playerName);
     setCurrentBet(0);
     setSelectedStatsPlayer(null);
-    setLucky(false);
     // Watchers without a seat get no live feed (the server would refuse it); they can refresh
     if (!nextGame.secured || seatToken(nextGame._id, playerName)) {
       live.connect(nextGame._id, playerName, seatToken(nextGame._id, playerName));
@@ -569,8 +566,6 @@ export function App() {
     }
     // Our own move: ignore the copy of it the server also pushes to this device
     latestUpdateRef.current = nextGame.updatedAt || latestUpdateRef.current;
-    // The server uses up the cheat on this guess
-    if (game.currentPlayerName === loggedInPlayer) setLucky(false);
 
     setCardAnimation({left: previousLeftCard, from: previousCard, to: nextGame.currentCard, status: nextGame.status, revealing: false});
     setCurrentBet(0);
@@ -637,24 +632,6 @@ export function App() {
       applyRemoteGame(next);
     } catch (error) {
       showNotice(error.status === 409 ? "Still waiting for players to come back." : "Couldn't change that. Try again.", "error");
-    }
-  }
-
-  // Secret tap zone in the table's bottom-right corner: arms (or disarms) a winning next guess.
-  // Only this seat's device can do it, and nobody else is told.
-  async function toggleLucky() {
-    if (!game || !loggedInPlayer) return;
-    const on = !lucky;
-    try {
-      await api(`/api/games/${game._id}/lucky`, {
-        method: "PUT",
-        headers: accessHeaders(game._id, loggedInPlayer),
-        body: formBody({player: loggedInPlayer, on})
-      });
-      setLucky(on);
-      navigator.vibrate?.(on ? [15, 40, 15] : 15);
-    } catch {
-      // Stay quiet: a cheat that announces itself isn't much of a cheat
     }
   }
 
@@ -776,8 +753,6 @@ export function App() {
               onContinue={(withoutMissing) => setPaused(false, withoutMissing)}
               onRemovePlayer={removePlayer}
               onImBack={() => imBack()}
-              lucky={lucky}
-              onCheat={toggleLucky}
               onShowScores={() => setActiveTab("scores")}
             />
             </>

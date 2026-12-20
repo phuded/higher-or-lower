@@ -1,4 +1,4 @@
-import {getGames as sGetGames, getGame as sGetGame, createGame as sCreateGame, updateGame as sUpdateGame, updateGamePlayers as sUpdateGamePlayers, deleteGame as sDeleteGame, getInvites as sGetInvites, setPaused as sSetPaused, setLucky as sSetLucky} from "../services/gameService.js";
+import {getGames as sGetGames, getGame as sGetGame, createGame as sCreateGame, updateGame as sUpdateGame, updateGamePlayers as sUpdateGamePlayers, deleteGame as sDeleteGame, getInvites as sGetInvites, setPaused as sSetPaused} from "../services/gameService.js";
 import {seatTokenFrom, ownerTokenFrom, isAdmin, isAdminPlayer} from "../services/access.js";
 import {playerFrom} from "../services/session.js";
 
@@ -133,18 +133,6 @@ export async function setPaused(req, res) {
     const body = req.body || {};
 
     return sSetPaused(req.params.id, body.paused === "true" || body.paused === true, body.withoutMissing === "true" || body.withoutMissing === true, ownerTokenFrom(req), res, playerFrom(req));
-};
-
-export async function setLucky(req, res) {
-
-    const body = req.body || {};
-
-    if(!body.player){
-
-        return res.status(400).send();
-    }
-
-    return sSetLucky(req.params.id, String(body.player), body.on === "true" || body.on === true, seatTokenFrom(req), res);
 };
 
 export async function getInvites(req, res) {

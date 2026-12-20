@@ -589,35 +589,6 @@ export async function setPaused(id, paused, withoutMissing, ownerToken, res, sig
     return res.send(game);
 }
 
-// The hidden cheat: arm (or disarm) a winning next guess for your own seat.
-// Only that seat's device can do it, and nothing is broadcast.
-export async function setLucky(id, playerName, on, seatToken, res) {
-
-    let game;
-
-    try {
-        game = await Game.findById(id, {ownerToken: 1, "players.name": 1, "players.seatToken": 1, "players.active": 1}).lean();
-    }
-    catch (e) {
-
-        return res.status(404).send();
-    }
-
-    if(!game || !findSeat(game, playerName)){
-
-        return res.status(404).send();
-    }
-
-    if(!holdsSeat(game, playerName, seatToken)){
-
-        return res.status(403).send();
-    }
-
-    await Game.updateOne({_id: id, "players.name": playerName}, {$set: {"players.$.lucky": on}});
-
-    return res.send({lucky: on});
-}
-
 // Invite links for every seat: only the game's creator may see these
 export async function getInvites(id, ownerToken, res, signedInAs = null) {
 
@@ -687,7 +658,7 @@ function playTurn(game, guess, bet){
 
     const currentCardValue = game.currentCard.value;
 
-    const nextCard = drawCard(game, guess);
+    const nextCard = setCard(game);
 
     const guessedHigher = guess && (nextCard.value >= currentCardValue);
     const guessedLower = !guess && (currentCardValue >= nextCard.value);
@@ -880,39 +851,6 @@ function removePlayerFromGame(game, playerName){
     return updated;
 }
 
-// Deals the next card. A "lucky" seat (the hidden cheat) is dealt one that makes
-// its guess right, if the pack still has one; the luck is used up either way.
-function drawCard(game, guess){
-
-    const seat = game.players.find(player => player.name === game.currentPlayerName);
-
-    if(!seat || !seat.lucky){
-
-        return setCard(game);
-    }
-
-    seat.lucky = false;
-
-    const value = game.currentCard.value;
-    const winners = game.cards.filter(card => guess ? card.value >= value : card.value <= value);
-
-    if(winners.length === 0){
-
-        return setCard(game);
-    }
-
-    const card = winners[Math.floor(Math.random() * winners.length)];
-
-    if(game.removeCards){
-
-        game.cards.pull(card);
-    }
-
-    game.currentCard = card;
-
-    return card;
-}
-
 function setCard(game){
 
     const card = game.cards[Math.floor(Math.random() * game.cards.length)];
@@ -928,4 +866,4 @@ function setCard(game){
     return card;
 };
 // The game rules, exported for the tests
-export const rules = {newPack, setCard, drawCard, playTurn, rankPlayers, getAllActivePlayers, getNextPlayer, addPlayerToGame, removePlayerFromGame};
+export const rules = {newPack, setCard, playTurn, rankPlayers, getAllActivePlayers, getNextPlayer, addPlayerToGame, removePlayerFromGame};

@@ -21,7 +21,6 @@ let gamePlayerSchema = new mongoose.Schema({
     // While the game is paused: has this player come back to the table yet?
     back: {type: Boolean, default: true},
     // Secret: this seat's next guess is dealt a winning card. Never sent to anyone.
-    lucky: {type: Boolean, default: false},
     stats: {type: gamePlayerStatsSchema, default: () => ({})}
 });
 
@@ -62,6 +61,7 @@ gameSchema.methods.toJSON = function() {
     // Tells clients whether seats are protected (games made before tokens are not)
     obj.secured = Boolean(obj.ownerToken);
     delete obj.ownerToken;
+    // "lucky" is left over from the old hidden cheat on some saved games: never send it
     (obj.players || []).forEach(player => { delete player.seatToken; delete player.lucky; });
     return obj;
 };
