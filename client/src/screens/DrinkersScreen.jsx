@@ -4,11 +4,17 @@ import {cn} from "../lib/utils";
 import {Empty, Avatar} from "../components/ui";
 
 export function DrinkersScreen({state, loading, onSort, onPage, onReload}) {
+  // Every number is a player's all-time record, not a running total
   const columns = [
-    ["maxFingers", "Drunk", "desc"],
-    ["maxCorrect", "Right", "desc"],
-    ["maxIncorrect", "Wrong", "desc"],
+    ["maxFingers", "Drinks", "desc"],
+    ["maxCorrect", "Best run", "desc"],
+    ["maxIncorrect", "Worst run", "desc"],
     ["name", "Name", "asc"]
+  ];
+  const stats = [
+    ["maxFingers", "Drinks", "text-gold"],
+    ["maxCorrect", "Best", "text-emerald-300"],
+    ["maxIncorrect", "Worst", "text-rose-300"]
   ];
   const showPodium = state.start === 0 && state.orderBy === "maxFingers" && state.dir === "desc" && state.players.length >= 3;
   const rows = showPodium ? state.players.slice(3) : state.players;
@@ -37,6 +43,12 @@ export function DrinkersScreen({state, loading, onSort, onPage, onReload}) {
         ))}
       </div>
 
+      <dl className="leaders-key">
+        <div><dt className="text-gold">Drinks</dt><dd>the most drunk in one go</dd></div>
+        <div><dt className="text-emerald-300">Best run</dt><dd>right guesses in a row</dd></div>
+        <div><dt className="text-rose-300">Worst run</dt><dd>wrong guesses in a row</dd></div>
+      </dl>
+
       {showPodium && (
         <div className="podium">
           {[1, 0, 2].map((index) => {
@@ -46,7 +58,8 @@ export function DrinkersScreen({state, loading, onSort, onPage, onReload}) {
                 {index === 0 && <Crown className="text-gold" size={28} />}
                 <Avatar name={player.name} size={index === 0 ? "xl" : "lg"} ring />
                 <p className="mt-2 max-w-full truncate font-semibold text-white">{player.name}</p>
-                <p className="font-display text-2xl font-extrabold text-gold">{player.maxFingers}</p>
+                <p className="font-display text-2xl leading-none font-extrabold text-gold">{player.maxFingers}</p>
+                <p className="mb-1 text-xs text-emerald-100/60">{player.maxFingers === 1 ? "drink" : "drinks"}</p>
                 <div className="podium-block">{index + 1}</div>
               </div>
             );
@@ -54,18 +67,27 @@ export function DrinkersScreen({state, loading, onSort, onPage, onReload}) {
         </div>
       )}
 
-      <div className="glass overflow-hidden">
+      <div className="glass leaders-table overflow-hidden">
+        {rows.length > 0 && (
+          <div className="leaders-row leaders-head" aria-hidden="true">
+            <span className="text-right">#</span>
+            <span>Player</span>
+            {stats.map(([key, label, colour]) => <span key={key} className={cn("text-center", state.orderBy === key && colour)}>{label}</span>)}
+          </div>
+        )}
         <ul className="divide-y divide-white/5">
           {rows.map((player, index) => (
-            <li key={player._id} className="flex items-center gap-3 px-4 py-3">
-              <span className="w-6 text-right text-sm font-bold text-emerald-100/50">{firstRank + index}</span>
-              <Avatar name={player.name} size="sm" />
-              <span className="min-w-0 flex-1 truncate font-semibold text-white">{player.name}</span>
-              <span className="grid grid-cols-3 gap-3 text-right text-sm tabular-nums sm:gap-6">
-                <span className={cn("w-10", state.orderBy === "maxFingers" ? "text-gold" : "text-emerald-100/70")} title="Drunk">{player.maxFingers}</span>
-                <span className={cn("w-10", state.orderBy === "maxCorrect" ? "text-emerald-300" : "text-emerald-100/70")} title="Right">{player.maxCorrect}</span>
-                <span className={cn("w-10", state.orderBy === "maxIncorrect" ? "text-rose-300" : "text-emerald-100/70")} title="Wrong">{player.maxIncorrect}</span>
+            <li key={player._id} className="leaders-row">
+              <span className="text-right text-sm font-bold text-emerald-100/50">{firstRank + index}</span>
+              <span className="flex min-w-0 items-center gap-2">
+                <Avatar name={player.name} size="sm" />
+                <span className="min-w-0 truncate font-semibold text-white">{player.name}</span>
               </span>
+              {stats.map(([key, label, colour]) => (
+                <span key={key} className={cn("text-center tabular-nums", state.orderBy === key ? cn(colour, "font-bold") : "text-emerald-100/70")}>
+                  <span className="sr-only">{label} </span>{player[key]}
+                </span>
+              ))}
             </li>
           ))}
         </ul>
