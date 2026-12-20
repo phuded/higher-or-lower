@@ -1380,10 +1380,13 @@ button.table-pill:hover {
 }
 
 .toast {
+  /* At the top, over the header (lower down it covered Higher and Lower). It
+     can briefly sit on the "Your turn at X's table" bar; taps pass through it. */
   position: fixed;
-  bottom: calc(6.25rem + env(safe-area-inset-bottom));
+  top: calc(env(safe-area-inset-top) + 0.4rem);
   left: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right) - var(--right-gutter, 0px)) / 2);
   z-index: 60;
+  pointer-events: none;
   display: flex;
   width: max-content;
   max-width: calc(100% - 2rem);
@@ -1403,12 +1406,6 @@ button.table-pill:hover {
   animation: toast-in 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-@media (min-width: 768px) {
-  .toast {
-    bottom: 1.5rem;
-  }
-}
-
 .toast.is-success svg { color: #34d399; }
 .toast.is-error { border-color: rgb(244 63 94 / 0.4); }
 .toast.is-error svg { color: #fb7185; }
@@ -1418,7 +1415,7 @@ button.table-pill:hover {
 .toast.is-turn svg { color: var(--color-gold); }
 
 @keyframes toast-in {
-  from { opacity: 0; transform: translate(-50%, 16px); }
+  from { opacity: 0; transform: translate(-50%, -16px); }
 }
 }
 
