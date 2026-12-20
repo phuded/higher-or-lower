@@ -3,13 +3,14 @@ import Player from "../models/player.js";
 
 export async function getPlayers(req, res) {
 
-    const sortable = ["name", "maxFingers", "maxCorrect", "maxIncorrect", "lastPlayed"];
+    const sortable = ["name", "maxFingers", "totalDrinks", "maxCorrect", "maxIncorrect", "lastPlayed"];
     const orderBy = sortable.includes(req.query["order-by"]) ? req.query["order-by"] : "name";
 
     var dir = req.query.dir ? req.query.dir : "asc";
     (dir == "asc")? dir = 1 : dir = -1;
 
-    const sort = {[orderBy]: dir};
+    // Ties in alphabetical order
+    const sort = orderBy === "name" ? {name: dir} : {[orderBy]: dir, name: 1};
 
     const start = Math.max(0, parseInt(req.query.start) || 0);
     const num = Math.min(1000, Math.max(1, parseInt(req.query.num) || 1000));
@@ -69,15 +70,16 @@ export async function createPlayer(req, res) {
     return res.send(result);
 };
 
-// Raises a player's all-time records in one atomic update ($max only ever raises a value),
-// so two games finishing at once can't overwrite each other's records
+// Raises a player's all-time records and adds this drink to their total, in one atomic
+// update ($max only ever raises a value, $inc only adds), so two games finishing at once
+// can't overwrite each other
 export async function updatePlayer(playerName, maxCorrect, maxIncorrect, fingers) {
 
     try {
 
         return await Player.findOneAndUpdate(
             {name: playerName},
-            {$max: {maxCorrect: maxCorrect || 0, maxIncorrect: maxIncorrect || 0, maxFingers: fingers || 0}, $set: {lastPlayed: new Date()}},
+            {$max: {maxCorrect: maxCorrect || 0, maxIncorrect: maxIncorrect || 0, maxFingers: fingers || 0}, $inc: {totalDrinks: Math.max(0, fingers || 0)}, $set: {lastPlayed: new Date()}},
             {new: true}
         );
     }

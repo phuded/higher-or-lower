@@ -8,6 +8,8 @@ let playerSchema = new mongoose.Schema({
   maxFingers: { type: Number, default: 0 },
   maxCorrect: { type: Number, default: 0 },
   maxIncorrect: { type: Number, default: 0 },
+  // Every drink added up, counted from 20 Dec 2026 (earlier games kept no totals)
+  totalDrinks: { type: Number, default: 0 },
   lastPlayed: Date,
   // scrypt hash of the 4-digit PIN; never read unless asked for, never sent
   pinHash: {type: String, select: false}

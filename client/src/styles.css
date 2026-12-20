@@ -942,19 +942,20 @@ label {
 /* Top drinkers: what the numbers mean, and a table whose names never get squeezed out */
 .leaders-key {
   display: grid;
-  gap: 0.2rem;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.2rem 0.6rem;
   margin: 0;
   font-size: 0.85rem;
   color: rgb(209 250 229 / 0.7);
 }
 
 .leaders-key div {
-  display: flex;
-  gap: 0.4rem;
+  display: contents;
 }
 
 .leaders-key dt {
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .leaders-key dd {
@@ -963,56 +964,51 @@ label {
 
 .leaders-row {
   display: grid;
-  grid-template-columns: 1.4rem minmax(0, 1fr) repeat(3, 3.3rem);
+  grid-template-columns: 1.4rem auto minmax(0, 1fr);
+  align-items: start;
+  gap: 0.6rem;
+  padding: 0.75rem 1rem;
+}
+
+.leaders-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.75rem;
+  margin-top: 0.15rem;
+  font-size: 0.8rem;
+  color: rgb(209 250 229 / 0.6);
+}
+
+.leaders-stats span {
+  white-space: nowrap;
+}
+
+.leaders-stats .is-sorted {
+  color: rgb(236 253 245 / 0.9);
+}
+
+.sort-chip {
+  display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.7rem 1rem;
+  gap: 0.3rem;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.04);
+  padding: 0.35rem 0.8rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: rgb(209 250 229 / 0.75);
+  cursor: pointer;
 }
 
-.leaders-head {
-  padding-top: 0.6rem;
-  padding-bottom: 0.4rem;
-  border-bottom: 1px solid rgb(255 255 255 / 0.08);
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  line-height: 1.15;
-  text-transform: uppercase;
-  color: rgb(209 250 229 / 0.5);
+.sort-chip:hover {
+  border-color: rgb(255 255 255 / 0.25);
 }
 
-/* "Best run" and "Worst run" may take two short lines on a phone */
-.leaders-head > span {
-  overflow-wrap: normal;
-}
-
-/* Too narrow for avatars: the name matters more */
-.leaders-table {
-  container-type: inline-size;
-}
-
-@container (max-width: 330px) {
-  .leaders-row {
-    grid-template-columns: 1.2rem minmax(0, 1fr) repeat(3, 2.7rem);
-    gap: 0.35rem;
-    padding-inline: 0.75rem;
-  }
-
-  .leaders-head {
-    font-size: 0.6rem;
-    letter-spacing: 0;
-  }
-
-  .leaders-row .avatar {
-    display: none;
-  }
-}
-
-@media (min-width: 640px) {
-  .leaders-row {
-    grid-template-columns: 1.6rem minmax(0, 1fr) repeat(3, 4.5rem);
-    gap: 1rem;
-  }
+.sort-chip.is-active {
+  border-color: var(--color-gold);
+  background: rgb(245 185 66 / 0.15);
+  color: white;
 }
 
 /* Paused game: who's back */

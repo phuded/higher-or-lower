@@ -350,4 +350,31 @@ describe("live game", {skip: !mongoUp && "MongoDB is not running on localhost:27
         assert.equal(late.body.over, true);
     });
 
+    test("every drink adds to the player's total; the biggest stays a record", async () => {
+
+        const signIn = await api("/api/session", {method: "POST", body: {name: "sue", pin: "3344"}});
+        assert.ok(signIn.body.token, JSON.stringify(signIn.body));
+        const sue = signIn.body.token;
+        const body = [["name", "totals"], ["owner", "sue"], ["players[]", "sue"], ["drinkType", "finger"], ["playAsAnyone", "false"], ["removeCards", "true"], ["wholePack", "false"], ["betAnyCard", "true"], ["limitBetsToOne", "false"]];
+        const created = await api("/api/games", {method: "POST", headers: {"X-Player-Token": sue}, body});
+        assert.equal(created.status, 200, JSON.stringify(created.body));
+        const game = created.body;
+        const seat = game.access.seats.sue;
+
+        let total = 0;
+        let biggest = 0;
+        for (let i = 0; i < 12; i++) {
+            const response = await api(`/api/games/${game._id}`, {method: "PUT", headers: {"X-Seat-Token": seat}, body: {guess: String(i % 2 === 0), bet: "1", playerName: "sue", loggedInPlayerName: "sue"}});
+            assert.equal(response.status, 200);
+            total += response.body.fingersToDrink || 0;
+            biggest = Math.max(biggest, response.body.fingersToDrink || 0);
+        }
+        assert.ok(total > 0, "sue drank at least once in 12 guesses");
+
+        const {players} = (await api("/api/players?order-by=totalDrinks&dir=desc")).body;
+        const me = players.find(player => player.name === "sue");
+        assert.equal(me.totalDrinks, total);
+        assert.equal(me.maxFingers, biggest);
+    });
+
 });
