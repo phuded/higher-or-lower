@@ -833,7 +833,7 @@ export function App() {
         </div>
       </header>
 
-      <main className="app-main mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-28 sm:px-6 sm:pt-6 md:pb-10">
+      <main className="app-main mx-auto w-full max-w-6xl flex-1 px-4 pt-4 sm:px-6 sm:pt-6 md:pb-10">
         {activeTab === "game" && (
           game && !showMenu ? (
             <>

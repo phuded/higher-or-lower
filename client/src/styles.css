@@ -121,10 +121,10 @@ label {
 .hero {
   position: relative;
   overflow: hidden;
-  min-height: 12rem;
+  min-height: 10rem;
   border: 1px solid rgb(245 185 66 / 0.15);
   border-radius: 1.5rem;
-  padding: 1.5rem;
+  padding: 1.25rem;
   background:
     radial-gradient(120% 140% at 100% 0%, rgb(245 185 66 / 0.16), transparent 50%),
     radial-gradient(ellipse at 30% 120%, var(--color-felt-600), var(--color-felt-800) 70%);
@@ -133,29 +133,48 @@ label {
 
 @media (min-width: 640px) {
   .hero {
-    padding: 2rem;
+    padding: 1.5rem 1.75rem;
   }
 }
 
+/* Cards fanned at the back, a pint and a shot in front */
 .hero-cards {
   position: absolute;
-  right: -0.5rem;
-  bottom: -2.5rem;
-  width: 13rem;
-  height: 11rem;
-  opacity: 0.35;
+  right: -1rem;
+  bottom: -2rem;
+  width: 12rem;
+  height: 9.5rem;
+  opacity: 0.4;
 }
 
 @media (min-width: 640px) {
   .hero-cards {
-    right: 1.5rem;
-    bottom: -1.5rem;
+    right: 2rem;
+    bottom: -1.25rem;
     opacity: 1;
   }
 }
 
+.hero-pint {
+  position: absolute;
+  bottom: 1.25rem;
+  left: -0.25rem;
+  width: 3.75rem;
+  transform: rotate(-6deg);
+  filter: drop-shadow(0 10px 14px rgb(0 0 0 / 0.5));
+}
+
+.hero-shot {
+  position: absolute;
+  right: 0.25rem;
+  bottom: 1.5rem;
+  width: 2.4rem;
+  transform: rotate(7deg);
+  filter: drop-shadow(0 8px 12px rgb(0 0 0 / 0.5));
+}
+
 .playing-card.hero-card {
-  --card-width: 6.5rem;
+  --card-width: 5.5rem;
   position: absolute;
   bottom: 0;
   left: 50%;

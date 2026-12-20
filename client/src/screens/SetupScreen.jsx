@@ -345,18 +345,51 @@ export function Hero() {
   return (
     <div className="hero">
       <div className="relative z-10 max-w-md sm:w-[calc(100%-14rem)]">
-        <p className="eyebrow">Drinking game</p>
-        <h1 className="font-display text-3xl leading-[1.05] font-extrabold text-white sm:text-4xl">
+        <p className="eyebrow">The Ultimate Drinking Game</p>
+        <h1 className="font-display text-2xl leading-[1.05] font-extrabold text-white sm:text-3xl">
           Guess correctly or you must <span className="text-gold">Drink!</span>
         </h1>
-        <p className="mt-3 text-sm text-emerald-100/70 sm:text-base">Guess if the next card is higher or lower. Get it wrong and you drink for every card on the table.</p>
+        <p className="mt-2 text-sm text-emerald-100/70">Guess if the next card is higher or lower. Get it wrong and you drink for every card on the table.</p>
       </div>
       <div className="hero-cards" aria-hidden="true">
         <PlayingCard card={{value: 14, suit: "spades"}} className="hero-card hero-card-1" />
         <PlayingCard card={{value: 12, suit: "hearts"}} className="hero-card hero-card-2" />
         <PlayingCard card={{value: 7, suit: "diamonds"}} className="hero-card hero-card-3" />
+        <HeroPint />
+        <HeroShot />
       </div>
     </div>
+  );
+}
+
+function HeroPint() {
+  return (
+    <svg className="hero-pint" viewBox="0 0 64 96">
+      <defs>
+        <linearGradient id="hero-beer" x1="0" x2="1">
+          <stop offset="0" stopColor="#f5a623" />
+          <stop offset="0.55" stopColor="#ffc94d" />
+          <stop offset="1" stopColor="#e08e0b" />
+        </linearGradient>
+      </defs>
+      <path d="M8 20 L56 20 L50 92 L14 92 Z" fill="url(#hero-beer)" />
+      <path d="M8 20 L56 20 L50 92 L14 92 Z" fill="none" stroke="rgb(255 255 255 / 0.55)" strokeWidth="2.5" strokeLinejoin="round" />
+      <path d="M17 30 L20 84" stroke="rgb(255 255 255 / 0.45)" strokeWidth="3" strokeLinecap="round" />
+      <circle cx="34" cy="60" r="2" fill="rgb(255 255 255 / 0.6)" />
+      <circle cx="41" cy="44" r="1.6" fill="rgb(255 255 255 / 0.6)" />
+      <circle cx="29" cy="76" r="1.4" fill="rgb(255 255 255 / 0.6)" />
+      <path d="M5 22 C3 10 14 6 20 10 C23 2 36 2 39 9 C45 4 58 8 57 18 C61 20 60 27 55 27 L9 27 C3 27 2 23 5 22 Z" fill="#fff8e7" />
+    </svg>
+  );
+}
+
+function HeroShot() {
+  return (
+    <svg className="hero-shot" viewBox="0 0 48 56">
+      <path d="M6 6 L42 6 L37 52 L11 52 Z" fill="rgb(255 255 255 / 0.12)" stroke="rgb(255 255 255 / 0.6)" strokeWidth="2.5" strokeLinejoin="round" />
+      <path d="M9.5 22 L38.5 22 L37 44 L11 44 Z" fill="#d9822b" />
+      <path d="M11 44 L37 44 L37 52 L11 52 Z" fill="rgb(255 255 255 / 0.35)" />
+    </svg>
   );
 }
 
