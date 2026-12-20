@@ -24,6 +24,8 @@ export const gameOptions = [
 ];
 
 export function SetupScreen(props) {
+  // "Switch" opens the sign-in without signing you out, so you can always go back
+  const [switching, setSwitching] = useState(false);
   const {
     view,
     setup,
@@ -130,17 +132,29 @@ export function SetupScreen(props) {
         />
 
         <SetupCard step={1} title="Who's playing?" done={Boolean(setup.playerName)}>
-          {setup.playerName ? (
+          {setup.playerName && !switching ? (
             <div className="flex items-center gap-3">
               <Avatar name={setup.playerName} size="lg" />
               <div className="min-w-0 flex-1">
                 <p className="text-sm text-emerald-100/60">Playing as</p>
                 <p className="truncate font-display text-xl font-bold text-white">{setup.playerName}</p>
               </div>
-              <Button variant="secondary" size="sm" onClick={onSwitchPlayer}>Switch</Button>
+              <Button variant="secondary" size="sm" onClick={() => setSwitching(true)}>Switch</Button>
             </div>
           ) : (
-            <SignInForm key={setup.signInName || ""} initialName={setup.signInName || ""} knownNames={players.map((player) => player.name)} onSignIn={onSignIn} />
+            <SignInForm
+              key={switching ? "switching" : setup.signInName || ""}
+              initialName={switching ? "" : setup.signInName || ""}
+              players={players}
+              current={switching ? setup.playerName : ""}
+              onSignIn={async (name, pin) => {
+                const problem = await onSignIn(name, pin);
+                if (!problem) setSwitching(false);
+                return problem;
+              }}
+              onCancel={switching ? () => setSwitching(false) : null}
+              onSignOut={switching ? () => { setSwitching(false); onSwitchPlayer(); } : null}
+            />
           )}
         </SetupCard>
 
@@ -339,8 +353,17 @@ export function Hero() {
   );
 }
 
-// Name + 4-digit PIN. New names sign up; existing names need their PIN.
-function SignInForm({initialName, knownNames, onSignIn}) {
+// Name + 4-digit PIN. New names sign up; existing names need their PIN. Players who've
+// played before are listed: tap your name, then enter your PIN.
+const PICK_COUNT = 12;
+
+function SignInForm({initialName, players, current, onSignIn, onCancel, onSignOut}) {
+  const knownNames = players.map((player) => player.name);
+  const recent = [...players]
+    .filter((player) => player.name)
+    .sort((a, b) => new Date(b.lastPlayed || 0) - new Date(a.lastPlayed || 0));
+  const [showAll, setShowAll] = useState(false);
+  const picks = showAll ? recent : recent.slice(0, PICK_COUNT);
   const [name, setName] = useState(initialName);
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
@@ -371,8 +394,51 @@ function SignInForm({initialName, knownNames, onSignIn}) {
     (initialName ? pinRef : nameRef).current?.focus({preventScroll: true});
   }, [initialName]);
 
+  function pick(chosen) {
+    // Picking yourself while switching: nothing to change, go back
+    if (current && chosen === current) {
+      onCancel?.();
+      return;
+    }
+    setName(chosen);
+    setPin("");
+    setError("");
+    pinRef.current?.focus({preventScroll: true});
+  }
+
   return (
     <form className="grid gap-3" onSubmit={submit}>
+      {current && (
+        <div className="flex items-center justify-between gap-3">
+          <p className="min-w-0 truncate text-sm text-emerald-100/70">Signed in as <b className="text-white">{current}</b></p>
+          <Button type="button" variant="secondary" size="sm" onClick={onCancel}><ArrowLeft size={14} /> Back</Button>
+        </div>
+      )}
+      {picks.length > 0 && (
+        <div className="grid gap-2">
+          <p className="text-sm text-emerald-100/70">Tap your name</p>
+          <div className="flex flex-wrap gap-2">
+            {picks.map((player) => (
+              <button
+                key={player.name}
+                type="button"
+                className={cn("player-pick", cleanName === player.name && "is-picked")}
+                onClick={() => pick(player.name)}
+                aria-pressed={cleanName === player.name}
+              >
+                <Avatar name={player.name} size="sm" />
+                <span className="truncate">{player.name}{player.name === current ? " (you)" : ""}</span>
+              </button>
+            ))}
+            {!showAll && recent.length > PICK_COUNT && (
+              <button type="button" className="player-pick is-more" onClick={() => setShowAll(true)}>
+                +{recent.length - PICK_COUNT} more
+              </button>
+            )}
+          </div>
+          <p className="text-xs text-emerald-100/50">New here? Type a name below.</p>
+        </div>
+      )}
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]">
         <Field label="Your name">
           <input
@@ -418,6 +484,11 @@ function SignInForm({initialName, knownNames, onSignIn}) {
           ? "Welcome back. Enter the PIN you picked when you joined."
           : "New here? Pick a name and any 4 digits; you'll use them to sign in on any phone."}
       </p>
+      {onSignOut && (
+        <button type="button" className="justify-self-start text-sm font-semibold text-emerald-100/60 hover:text-white" onClick={onSignOut}>
+          Sign out of this phone
+        </button>
+      )}
     </form>
   );
 }
