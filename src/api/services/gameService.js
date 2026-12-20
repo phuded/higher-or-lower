@@ -1,5 +1,5 @@
 import Game, {Card, GamePlayer} from "../models/game.js";
-import {updatePlayer} from "./playerService.js";
+import {updatePlayer, addHandoutDrink} from "./playerService.js";
 import {broadcast, closeGame} from "./realtime.js";
 import {newToken, holdsSeat, isOwner as holdsOwnerToken, isLegacyGame, findSeat} from "./access.js";
 
@@ -63,6 +63,24 @@ export async function getGame(id, res) {
 
 export async function createGame(gameBody, res) {
 
+    let result;
+
+    try {
+        result = await buildGame(gameBody);
+    }
+    catch (e) {
+
+        return res.status(500).send({error: e.errmsg || e.message});
+    }
+
+    // Only the creator gets the tokens: their own seat, the owner token, and every seat for invite links
+    return res.send({...result.toJSON(), access: {owner: result.ownerToken, seats: seatTokens(result.players)}});
+
+};
+
+// Makes and saves a new game: a fresh pack, the first card dealt, the creator's seat claimed
+async function buildGame(gameBody) {
+
     let newGame = new Game(gameBody);
 
     const players = [];
@@ -85,20 +103,157 @@ export async function createGame(gameBody, res) {
 
     newGame.cardsLeft = newGame.cards.length;
 
-    let result;
+    return newGame.save();
+}
+
+// A finished game's players start again with the same house rules. The first to ask creates
+// it (and runs it); everyone after gets the same new game to join.
+export async function rematch(id, playerName, signedInAs, seatToken, res, attempt = 0) {
+
+    let game;
 
     try {
-        result = await newGame.save();
+        game = await Game.findById(id);
     }
     catch (e) {
 
-        return res.status(500).send({error: e.errmsg});
+        return res.status(404).send();
     }
 
-    // Only the creator gets the tokens: their own seat, the owner token, and every seat for invite links
-    return res.send({...result.toJSON(), access: {owner: result.ownerToken, seats: seatTokens(result.players)}});
+    if(!game){
 
-};
+        return res.status(404).send();
+    }
+
+    const seat = findSeat(game, playerName);
+
+    if(!seat || !(signedInAs === playerName || holdsSeat(game, playerName, seatToken))){
+
+        return res.status(403).send({error: "Only players in this game can start a rematch"});
+    }
+
+    if(game.cardsLeft > 0){
+
+        return res.status(409).send({error: "The game isn't over yet"});
+    }
+
+    if(game.rematchId){
+
+        const existing = await Game.findById(game.rematchId).catch(() => null);
+
+        if(existing){
+
+            return res.send({rematchId: existing._id.toString(), created: false});
+        }
+    }
+
+    // Everyone still at the table, the player who asked first
+    const players = [playerName, ...game.players.filter(player => player.active && player.name !== playerName).map(player => player.name)];
+
+    const next = await buildGame({
+        name: game.name,
+        owner: playerName,
+        players,
+        drinkType: game.drinkType,
+        playAsAnyone: game.playAsAnyone,
+        removeCards: game.removeCards,
+        wholePack: game.wholePack,
+        betAnyCard: game.betAnyCard,
+        limitBetsToOne: game.limitBetsToOne,
+        giveDrinks: game.giveDrinks !== false
+    });
+
+    game.rematchId = next._id.toString();
+    game.rematchBy = playerName;
+
+    try {
+
+        await game.save();
+    }
+    catch (e) {
+
+        // Someone else started one at the same moment: use theirs
+        await Game.deleteOne({_id: next._id});
+
+        if(e.name === "VersionError" && attempt < 3){
+
+            return rematch(id, playerName, signedInAs, seatToken, res, attempt + 1);
+        }
+
+        throw e;
+    }
+
+    notifyClients(id, game, null);
+
+    return res.send({rematchId: next._id.toString(), created: true, game: {...next.toJSON(), access: {owner: next.ownerToken, seats: seatTokens(next.players)}}});
+}
+
+// A player with drinks to hand out picks who drinks them
+export async function giveHandout(id, from, to, seatToken, signedInAs, res, attempt = 0) {
+
+    let game;
+
+    try {
+        game = await Game.findById(id);
+    }
+    catch (e) {
+
+        return res.status(404).send();
+    }
+
+    if(!game){
+
+        return res.status(404).send();
+    }
+
+    if(!(holdsSeat(game, from, seatToken) || signedInAs === from) || !findSeat(game, from)?.active){
+
+        return res.status(403).send({error: "Not your seat"});
+    }
+
+    const pending = (game.pendingHandouts || []).find(handout => handout.from === from);
+
+    if(!pending){
+
+        return res.status(409).send({error: "No drinks to hand out"});
+    }
+
+    const recipient = findSeat(game, to);
+
+    if(!recipient || !recipient.active || to === from){
+
+        return res.status(400).send({error: "Pick someone else at the table"});
+    }
+
+    const amount = pending.amount;
+    const giver = findSeat(game, from);
+
+    game.pendingHandouts = game.pendingHandouts.filter(handout => handout.from !== from);
+    recipient.stats.totalDrank = (recipient.stats.totalDrank || 0) + amount;
+    recipient.stats.fingersDrank = Math.max(recipient.stats.fingersDrank || 0, amount);
+    giver.stats.drinksGiven = (giver.stats.drinksGiven || 0) + amount;
+    game.lastHandout = {from, to, amount, at: new Date()};
+
+    try {
+
+        await game.save();
+    }
+    catch (e) {
+
+        if(e.name === "VersionError" && attempt < 3){
+
+            return giveHandout(id, from, to, seatToken, signedInAs, res, attempt + 1);
+        }
+
+        throw e;
+    }
+
+    await addHandoutDrink(to, amount);
+
+    notifyClients(id, game, null);
+
+    return res.send(game);
+}
 
 export async function updateGame(id, playerName, loggedInPlayerName, guess, bet, seatToken, expectedCardsLeft, res, seenCard = null) {
 
@@ -648,6 +803,23 @@ function newPack(wholePack){
     return cards;
 }
 
+const HANDOUT_RUN = 3;
+
+function awardHandout(game, playerName, amount){
+
+    const pending = [...(game.pendingHandouts || [])].map(handout => ({from: handout.from, amount: handout.amount}));
+    const mine = pending.find(handout => handout.from === playerName);
+
+    if(mine){
+        mine.amount += amount;
+    }
+    else{
+        pending.push({from: playerName, amount});
+    }
+
+    game.pendingHandouts = pending;
+}
+
 function playTurn(game, guess, bet){
 
     // Game is finished
@@ -693,6 +865,22 @@ function playTurn(game, guess, bet){
 
     // Update player's stats
     setPlayerStats(game.currentPlayerName, game.players, status, fingersToDrink);
+
+    // House rule: every HANDOUT_RUN right in a row, hand out that many drinks
+    if(status && game.giveDrinks !== false && getAllActivePlayers(game.players).length > 1){
+
+        const guesses = game.players.find(player => player.name === game.currentPlayerName).stats.guesses;
+        let run = 0;
+
+        for(let i = guesses.length - 1; i >= 0 && guesses[i]; i--){
+            run++;
+        }
+
+        if(run > 0 && run % HANDOUT_RUN === 0){
+
+            awardHandout(game, game.currentPlayerName, HANDOUT_RUN);
+        }
+    }
 
     // Set next player
     const allActivePlayers = getAllActivePlayers(game.players);
@@ -764,6 +952,8 @@ async function setPlayerStats(currentPlayerName, players, status, fingersToDrink
     if(fingersToDrink > gamePlayerStats.fingersDrank) {
         gamePlayerStats.fingersDrank = fingersToDrink;
     }
+
+    gamePlayerStats.totalDrank = (gamePlayerStats.totalDrank || 0) + fingersToDrink;
 
     // Update player stats - await?
     await updatePlayer(currentPlayerName, bestCorrectStreak, bestIncorrectStreak, fingersToDrink);
@@ -848,6 +1038,12 @@ function removePlayerFromGame(game, playerName){
         }
     });
 
+    // Drinks they hadn't handed out yet go with them
+    if(updated && (game.pendingHandouts || []).some(handout => handout.from === playerName)){
+
+        game.pendingHandouts = game.pendingHandouts.filter(handout => handout.from !== playerName);
+    }
+
     return updated;
 }
 
@@ -866,4 +1062,4 @@ function setCard(game){
     return card;
 };
 // The game rules, exported for the tests
-export const rules = {newPack, setCard, playTurn, rankPlayers, getAllActivePlayers, getNextPlayer, addPlayerToGame, removePlayerFromGame};
+export const rules = {newPack, setCard, playTurn, awardHandout, rankPlayers, getAllActivePlayers, getNextPlayer, addPlayerToGame, removePlayerFromGame};

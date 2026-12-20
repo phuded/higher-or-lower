@@ -1,12 +1,13 @@
 import {useLayoutEffect, useRef, useState} from "react";
-import {ArrowDown, ArrowUp, Check, Coins, Copy, Crown, Layers, LayoutGrid, ListOrdered, LogOut, Pause, Play, Share2, UserMinus} from "lucide-react";
+import {ArrowDown, ArrowUp, Check, Coins, RotateCcw, Copy, Crown, Layers, LayoutGrid, ListOrdered, LogOut, Pause, Play, Share2, UserMinus} from "lucide-react";
 import {Button} from "../components/button";
 import {cn} from "../lib/utils";
 import {activePlayers, tableName} from "../lib/game";
 import {ConnectionPill, PresenceDot, TablePill, InfoTile, ProgressBar, Avatar} from "../components/ui";
 import {ResultBadge, DeckStack, CardLane} from "../components/cards";
+import {Awards} from "../components/Awards";
 
-export function GameScreen({game, players, loggedInPlayer, online, recentlyJoined, connection, onCopyInvite, currentBet, maxBet, canPlay, canBet, cardAnimation, cardLane, onBet, onPlay, onBack, onLeave, isOwner, onPause, onContinue, onRemovePlayer, onImBack, onCopyGameLink, onShowScores}) {
+export function GameScreen({game, players, loggedInPlayer, online, recentlyJoined, connection, onCopyInvite, currentBet, maxBet, canPlay, canBet, cardAnimation, cardLane, onBet, onPlay, onBack, onLeave, isOwner, onPause, onContinue, onRemovePlayer, onImBack, onCopyGameLink, onShowScores, onRematch, rematchBusy}) {
   const displayStatus = cardAnimation ? (cardAnimation.revealing ? cardAnimation.status : undefined) : game.status;
   const gameOver = game.cardsLeft === 0;
   const isMyTurn = game.currentPlayerName === loggedInPlayer;
@@ -24,7 +25,7 @@ export function GameScreen({game, players, loggedInPlayer, online, recentlyJoine
 
   return (
     <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-6">
-      <div className={cn("felt", displayStatus === true && "is-win", displayStatus === false && "is-lose")}>
+      <div className={cn("felt", displayStatus === true && "is-win", displayStatus === false && "is-lose", gameOver && "is-over")}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             {/* The result sits here, above the heading, so it never covers a card */}
@@ -93,9 +94,14 @@ export function GameScreen({game, players, loggedInPlayer, online, recentlyJoine
               onImBack={onImBack}
             />
           ) : gameOver ? (
-            <div className="grid place-items-center gap-4 text-center">
-              <div className="grid size-24 place-items-center rounded-full bg-gold/15 text-gold"><Crown size={48} /></div>
-              <Button variant="secondary" onClick={onShowScores}><ListOrdered size={16} /> See final scores</Button>
+            <div className="game-over">
+              <div className="grid grid-cols-2 gap-2">
+                <Button onClick={onRematch} disabled={rematchBusy}>
+                  <RotateCcw size={16} /> {game.rematchId && game.rematchBy !== loggedInPlayer ? "Join rematch" : "Rematch"}
+                </Button>
+                <Button variant="secondary" onClick={onShowScores}><ListOrdered size={16} /> Scores</Button>
+              </div>
+              <Awards game={game} players={players} />
             </div>
           ) : (
             <div className="flex items-center gap-[calc(var(--fit-card-width,8rem)*0.18)]">

@@ -152,6 +152,58 @@ describe("a turn", () => {
     });
 });
 
+describe("handing out drinks", () => {
+
+    test("three right in a row earns three drinks to hand out", () => {
+
+        const game = makeGame({current: 2, next: [10], players: ["ana", "ben"]});
+        stats(game, "ana").guesses = [true, true];
+
+        rules.playTurn(game, true, 0);
+
+        assert.deepEqual(game.pendingHandouts.map(handout => ({from: handout.from, amount: handout.amount})), [{from: "ana", amount: 3}]);
+    });
+
+    test("not on a run of two, and not when the rule is off", () => {
+
+        const two = makeGame({current: 2, next: [10], players: ["ana", "ben"]});
+        stats(two, "ana").guesses = [false, true];
+        rules.playTurn(two, true, 0);
+        assert.equal(two.pendingHandouts.length, 0);
+
+        const off = makeGame({current: 2, next: [10], players: ["ana", "ben"], giveDrinks: false});
+        stats(off, "ana").guesses = [true, true];
+        rules.playTurn(off, true, 0);
+        assert.equal(off.pendingHandouts.length, 0);
+    });
+
+    test("nobody to hand out to when playing alone", () => {
+
+        const game = makeGame({current: 2, next: [10], players: ["ana"]});
+        stats(game, "ana").guesses = [true, true];
+        rules.playTurn(game, true, 0);
+        assert.equal(game.pendingHandouts.length, 0);
+    });
+
+    test("drinks not yet handed out add up, and go when the player leaves", () => {
+
+        const game = makeGame({players: ["ana", "ben"]});
+        rules.awardHandout(game, "ana", 3);
+        rules.awardHandout(game, "ana", 3);
+        assert.equal(game.pendingHandouts[0].amount, 6);
+
+        rules.removePlayerFromGame(game, "ana");
+        assert.equal(game.pendingHandouts.length, 0);
+    });
+
+    test("a wrong guess adds the drink to the player's total for the game", () => {
+
+        const game = makeGame({current: 9, next: [12], players: ["ana", "ben"], bet: 2});
+        rules.playTurn(game, false, 1);
+        assert.equal(stats(game, "ana").totalDrank, 3);
+    });
+});
+
 describe("taking turns", () => {
 
     test("play passes to the next player and wraps round", () => {

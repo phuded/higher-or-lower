@@ -13,7 +13,8 @@ export const defaultOptions = {
   betAnyCard: false,
   removeCards: true,
   limitBetsToOne: false,
-  wholePack: false
+  wholePack: false,
+  giveDrinks: true
 };
 
 // How long a wrong card stays in view, after it has landed, before the drink pop-up

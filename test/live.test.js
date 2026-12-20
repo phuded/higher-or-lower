@@ -377,4 +377,67 @@ describe("live game", {skip: !mongoUp && "MongoDB is not running on localhost:27
         assert.equal(me.maxFingers, biggest);
     });
 
+    test("a handout goes to the player picked, once; a finished game's rematch is shared", async () => {
+
+        const token = async name => (await api("/api/session", {method: "POST", body: {name, pin: "5566"}})).body.token;
+        const kim = await token("kim");
+        const lou = await token("lou");
+        const body = [["name", "handouts"], ["owner", "kim"], ["players[]", "kim"], ["players[]", "lou"], ["drinkType", "shot"], ["playAsAnyone", "false"], ["removeCards", "true"], ["wholePack", "false"], ["betAnyCard", "true"], ["limitBetsToOne", "false"]];
+        const created = await api("/api/games", {method: "POST", headers: {"X-Player-Token": kim}, body});
+        assert.equal(created.status, 200);
+        const game = created.body;
+        assert.equal(game.giveDrinks, true, "on unless turned off");
+        const joined = await api(`/api/games/${game._id}/players`, {method: "PUT", headers: {"X-Player-Token": lou}, body: {"players[]": "lou"}});
+        assert.equal(joined.status, 200);
+
+        // Nothing to hand out yet
+        const early = await api(`/api/games/${game._id}/handout`, {method: "PUT", headers: {"X-Player-Token": kim}, body: {from: "kim", to: "lou"}});
+        assert.equal(early.status, 409);
+
+        // Play the short pack out; kim and lou alternate, guessing whatever's likelier
+        const seats = {kim: game.access.seats.kim, lou: joined.body.access.seats.lou};
+        let handoutSeen = false;
+        for (let i = 0; i < 13; i++) {
+            const now = (await api(`/api/games/${game._id}`)).body;
+            if (now.cardsLeft === 0) break;
+            const who = now.currentPlayerName;
+            const turn = await api(`/api/games/${game._id}`, {method: "PUT", headers: {"X-Seat-Token": seats[who]}, body: {guess: String(now.currentCard.value < 8), bet: "0", playerName: who, loggedInPlayerName: who}});
+            assert.equal(turn.status, 200);
+            const pending = turn.body.pendingHandouts.find(handout => handout.from === who);
+            if (pending && !handoutSeen) {
+                handoutSeen = true;
+                const other = who === "kim" ? "lou" : "kim";
+                const self = await api(`/api/games/${game._id}/handout`, {method: "PUT", headers: {"X-Seat-Token": seats[who]}, body: {from: who, to: who}});
+                assert.equal(self.status, 400, "can't hand drinks to yourself");
+                const stolen = await api(`/api/games/${game._id}/handout`, {method: "PUT", headers: {"X-Seat-Token": seats[other]}, body: {from: who, to: other}});
+                assert.equal(stolen.status, 403, "only the winner hands out their drinks");
+                const given = await api(`/api/games/${game._id}/handout`, {method: "PUT", headers: {"X-Seat-Token": seats[who]}, body: {from: who, to: other}});
+                assert.equal(given.status, 200);
+                assert.equal(given.body.lastHandout.to, other);
+                assert.equal(given.body.pendingHandouts.length, 0);
+                assert.equal(given.body.players.find(player => player.name === who).stats.drinksGiven, pending.amount);
+                const again = await api(`/api/games/${game._id}/handout`, {method: "PUT", headers: {"X-Seat-Token": seats[who]}, body: {from: who, to: other}});
+                assert.equal(again.status, 409, "only once");
+            }
+        }
+
+        const finished = (await api(`/api/games/${game._id}`)).body;
+        assert.equal(finished.cardsLeft, 0);
+
+        const outsider = await api(`/api/games/${game._id}/rematch`, {method: "POST", headers: {"X-Player-Token": await token("max")}, body: {player: "max"}});
+        assert.equal(outsider.status, 403);
+
+        const first = await api(`/api/games/${game._id}/rematch`, {method: "POST", headers: {"X-Player-Token": lou}, body: {player: "lou"}});
+        assert.equal(first.status, 200);
+        assert.equal(first.body.created, true);
+        assert.equal(first.body.game.owner, "lou");
+        assert.deepEqual(first.body.game.players.map(player => player.name), ["lou", "kim"]);
+        assert.equal(first.body.game.drinkType, "shot");
+
+        const second = await api(`/api/games/${game._id}/rematch`, {method: "POST", headers: {"X-Player-Token": kim}, body: {player: "kim"}});
+        assert.equal(second.body.rematchId, first.body.rematchId, "everyone gets the same rematch");
+        const kimIn = await api(`/api/games/${second.body.rematchId}/players`, {method: "PUT", headers: {"X-Player-Token": kim}, body: {"players[]": "kim"}});
+        assert.equal(kimIn.status, 200);
+    });
+
 });

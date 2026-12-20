@@ -1,4 +1,4 @@
-import {getGames as sGetGames, getGame as sGetGame, createGame as sCreateGame, updateGame as sUpdateGame, updateGamePlayers as sUpdateGamePlayers, deleteGame as sDeleteGame, getInvites as sGetInvites, setPaused as sSetPaused} from "../services/gameService.js";
+import {getGames as sGetGames, getGame as sGetGame, createGame as sCreateGame, updateGame as sUpdateGame, updateGamePlayers as sUpdateGamePlayers, deleteGame as sDeleteGame, getInvites as sGetInvites, setPaused as sSetPaused, rematch as sRematch, giveHandout as sGiveHandout} from "../services/gameService.js";
 import {seatTokenFrom, ownerTokenFrom, isAdmin, isAdminPlayer} from "../services/access.js";
 import {playerFrom} from "../services/session.js";
 
@@ -53,7 +53,9 @@ export async function createGame(req, res) {
         removeCards: gameBody.removeCards,
         wholePack: gameBody.wholePack,
         betAnyCard: gameBody.betAnyCard,
-        limitBetsToOne: gameBody.limitBetsToOne
+        limitBetsToOne: gameBody.limitBetsToOne,
+        // Older clients don't send it: the house rule is on unless turned off
+        giveDrinks: gameBody.giveDrinks == null ? true : gameBody.giveDrinks
     };
 
     return sCreateGame(game, res);
@@ -138,4 +140,27 @@ export async function setPaused(req, res) {
 export async function getInvites(req, res) {
 
     return sGetInvites(req.params.id, ownerTokenFrom(req), res, playerFrom(req));
+};
+export async function rematch(req, res) {
+
+    const body = req.body || {};
+
+    if(!body.player){
+
+        return res.status(400).send();
+    }
+
+    return sRematch(req.params.id, String(body.player), playerFrom(req), seatTokenFrom(req), res);
+};
+
+export async function giveHandout(req, res) {
+
+    const body = req.body || {};
+
+    if(!body.from || !body.to){
+
+        return res.status(400).send();
+    }
+
+    return sGiveHandout(req.params.id, String(body.from), String(body.to), seatTokenFrom(req), playerFrom(req), res);
 };

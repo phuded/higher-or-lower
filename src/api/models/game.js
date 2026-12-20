@@ -7,8 +7,26 @@ let gamePlayerStatsSchema = new mongoose.Schema({
     percentageCorrect: {type: String, default: "0.0"},
     correctGuessStreak: {type: Number, default: 0},
     incorrectGuessStreak: {type: Number, default: 0},
-    fingersDrank: {type: Number, default: 0}
+    // Biggest single drink in this game
+    fingersDrank: {type: Number, default: 0},
+    // Everything this player drank in this game, handed-out drinks included
+    totalDrank: {type: Number, default: 0},
+    // Drinks this player handed out to others
+    drinksGiven: {type: Number, default: 0}
 });
+
+// Drinks waiting to be handed out by a player who got enough right in a row
+let handoutSchema = new mongoose.Schema({
+    from: String,
+    amount: Number
+}, {_id: false});
+
+let lastHandoutSchema = new mongoose.Schema({
+    from: String,
+    to: String,
+    amount: Number,
+    at: Date
+}, {_id: false});
 
 let gamePlayerSchema = new mongoose.Schema({
     name: String,
@@ -20,7 +38,6 @@ let gamePlayerSchema = new mongoose.Schema({
     claimed: {type: Boolean, default: false},
     // While the game is paused: has this player come back to the table yet?
     back: {type: Boolean, default: true},
-    // Secret: this seat's next guess is dealt a winning card. Never sent to anyone.
     stats: {type: gamePlayerStatsSchema, default: () => ({})}
 });
 
@@ -43,6 +60,13 @@ let gameSchema = new mongoose.Schema({
     wholePack: Boolean,
     betAnyCard: Boolean,
     limitBetsToOne: Boolean,
+    // House rule: every 3 right in a row lets you hand out drinks
+    giveDrinks: {type: Boolean, default: true},
+    pendingHandouts: {type: [handoutSchema], default: []},
+    lastHandout: lastHandoutSchema,
+    // Set once someone starts a rematch of this (finished) game
+    rematchId: String,
+    rematchBy: String,
     currentCard: cardSchema,
     bet: {type: Number, default: 0},
     fingersToDrink: {type: Number, default: 0},

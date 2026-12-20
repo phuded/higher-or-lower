@@ -90,6 +90,24 @@ export async function updatePlayer(playerName, maxCorrect, maxIncorrect, fingers
 };
 
 
+// A drink handed out by another player: it counts towards the total, and can be a new
+// biggest drink
+export async function addHandoutDrink(playerName, amount) {
+
+    try {
+
+        return await Player.findOneAndUpdate(
+            {name: playerName},
+            {$max: {maxFingers: amount}, $inc: {totalDrinks: amount}},
+            {new: true}
+        );
+    }
+    catch (e) {
+
+        console.error("Could not add a handed-out drink for " + playerName, e);
+    }
+}
+
 export async function deletePlayer(req, res) {
 
     if(!isAdmin(req)){

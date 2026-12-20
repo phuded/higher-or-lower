@@ -21,6 +21,7 @@ export const gameOptions = [
   ["betAnyCard", "Bet on any card", "Not just the risky 6 to 10"],
   ["removeCards", "Remove played cards", "No repeats until the deck ends"],
   ["limitBetsToOne", "Limit bets to 1", "Keep it civilised"],
+  ["giveDrinks", "Hand out drinks", "3 right in a row: pick who drinks"],
   ["wholePack", "Use the whole pack", "52 cards, a long night"]
 ];
 

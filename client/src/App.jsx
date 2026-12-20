@@ -1,12 +1,14 @@
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
-import {ListOrdered, Play, Spade, Trophy} from "lucide-react";
+import {ListOrdered, Play, Spade, Trophy, Volume2, VolumeX} from "lucide-react";
 import {accessHeaders, gameLink, inviteLink, ownerToken, playerToken, rememberSeat, rememberedSeat, saveAccess, saveSignIn, seatToken, signedInPlayer, signOut, takeInviteToken} from "./access";
 import {cn} from "./lib/utils";
+import {isMuted, setMuted, sounds, subscribeToMute} from "./lib/sounds";
 import {useLiveGame} from "./live";
 import {api, formBody} from "./lib/api";
 import {CARD_FLIP_MS, WRONG_CARD_PAUSE_MS, initialSetup, gameLabel, tableName, yourTurnElsewhere, guessCount, isNewerGame, sameCard, drinkText, preload, setCookie, getCookie} from "./lib/game";
 import {Avatar, Logo, TabButton, Toast} from "./components/ui";
 import {DrinkDialog} from "./components/DrinkDialog";
+import {HandoutDialog} from "./components/HandoutDialog";
 import {Button} from "./components/button";
 import {SetupScreen} from "./screens/SetupScreen";
 import {GameScreen} from "./screens/GameScreen";
@@ -36,6 +38,10 @@ export function App() {
   const [drinkDialog, setDrinkDialog] = useState(null);
   const [online, setOnline] = useState([]);
   const [recentlyJoined, setRecentlyJoined] = useState([]);
+  const [muted, setMutedState] = useState(isMuted);
+  const [rematchBusy, setRematchBusy] = useState(false);
+  // The last handed-out drink this device has already shown
+  const handoutSeenRef = useRef(null);
   const animationTimersRef = useRef([]);
   const gameRef = useRef(null);
   const meRef = useRef("");
@@ -72,6 +78,37 @@ export function App() {
   useEffect(() => {
     gameRef.current = game;
   }, [game]);
+
+  useEffect(() => subscribeToMute(setMutedState), []);
+
+  // Drinks this player earned and hasn't handed out yet (shown once the card has landed)
+  const myHandout = hasSeat && !gameOver ? (game?.pendingHandouts || []).find((handout) => handout.from === loggedInPlayer) : null;
+  const handoutKey = myHandout ? `${game._id}|${myHandout.amount}` : "";
+  useEffect(() => {
+    if (handoutKey) sounds.reward();
+  }, [handoutKey]);
+
+  // Someone handed out drinks: the drinker gets the pop-up, everyone else a note
+  useEffect(() => {
+    const handout = game?.lastHandout;
+    // Wait for a card that's still turning over; then show it
+    if (!handout?.at || handout.at === handoutSeenRef.current || cardAnimation) return;
+    const first = handoutSeenRef.current === null;
+    handoutSeenRef.current = handout.at;
+    if (first || handout.from === loggedInPlayer) return;
+    if (handout.to === loggedInPlayer) {
+      sounds.drink();
+      setDrinkDialog({
+        playerName: loggedInPlayer,
+        from: handout.from,
+        amount: handout.amount,
+        type: game.drinkType,
+        image: `/images/drink${Math.floor(Math.random() * 6) + 1}.jpg`
+      });
+    } else {
+      showNotice(`${handout.from} makes ${handout.to} drink ${drinkText(handout.amount, game.drinkType)}.`, "default", 4000);
+    }
+  }, [game, loggedInPlayer, cardAnimation, showNotice]);
 
   // A new screen (another tab, the menu, a different table) opens at the top. Without
   // this, starting or joining a game from low down the menu kept that scroll position and
@@ -113,7 +150,7 @@ export function App() {
       // Taken out by "continue without them": that notice is already showing
       if (next.players.find((player) => player.name === me)?.active === false) return;
       showNotice("Everyone's back. Game on!", "turn", 3500);
-      navigator.vibrate?.(120);
+      sounds.turn();
       return;
     }
 
@@ -121,12 +158,20 @@ export function App() {
     const drinks = turnTaken && next.status === false
       ? `${previous.currentPlayerName} drinks${next.fingersToDrink > 0 ? ` ${drinkText(next.fingersToDrink, next.drinkType)}` : ""}.`
       : null;
+    if (turnTaken) {
+      sounds.flip();
+      window.setTimeout(next.status === false ? sounds.wrong : sounds.right, 150);
+    }
     // "Your turn" also when the player before you got it wrong: that's when it's easiest to miss
     if (turnTaken && next.cardsLeft > 0 && next.currentPlayerName === me && previous.currentPlayerName !== me) {
       showNotice(drinks ? `${drinks} Your turn!` : "Your turn!", "turn", drinks ? 4000 : 3000);
-      navigator.vibrate?.(120);
+      window.setTimeout(sounds.turn, 700);
     } else if (drinks) {
       showNotice(drinks, "default", 3500);
+    }
+    if (next.rematchId && !previous?.rematchId && next.rematchBy !== me) {
+      showNotice(`${next.rematchBy} started a rematch. Tap Join to play again.`, "turn", 5000);
+      sounds.turn();
     }
   }, [showNotice]);
 
@@ -462,7 +507,8 @@ export function App() {
             removeCards: setup.options.removeCards,
             wholePack: setup.options.wholePack,
             betAnyCard: setup.options.betAnyCard,
-            limitBetsToOne: setup.options.limitBetsToOne
+            limitBetsToOne: setup.options.limitBetsToOne,
+            giveDrinks: setup.options.giveDrinks !== false
           })
         });
         saveAccess(createdGame._id, createdGame.access);
@@ -512,6 +558,8 @@ export function App() {
     gameRef.current = nextGame;
     latestUpdateRef.current = nextGame.updatedAt || null;
     onlineRef.current = null;
+    // Handouts from before you sat down aren't news
+    handoutSeenRef.current = nextGame.lastHandout?.at || "";
     setOnline([]);
     setGame(nextGame);
     setCardLane({left: null, current: nextGame.currentCard || null});
@@ -569,9 +617,12 @@ export function App() {
 
     setCardAnimation({left: previousLeftCard, from: previousCard, to: nextGame.currentCard, status: nextGame.status, revealing: false});
     setCurrentBet(0);
+    sounds.flip();
 
     queueAnimationTimer(() => {
       setCardAnimation((animation) => animation ? {...animation, revealing: true} : animation);
+      if (nextGame.status === false) sounds.wrong();
+      else sounds.right();
     }, CARD_FLIP_MS);
 
     queueAnimationTimer(() => {
@@ -591,6 +642,7 @@ export function App() {
       if (nextGame.status === false) {
         // Leave the wrong card on screen before the drink pop-up covers it
         queueAnimationTimer(() => {
+          sounds.drink();
           setDrinkDialog({
             playerName: previousPlayer,
             amount: nextGame.fingersToDrink,
@@ -608,6 +660,47 @@ export function App() {
       callback();
     }, delay);
     animationTimersRef.current.push(timer);
+  }
+
+  async function giveHandout(to) {
+    if (!game || !to) return;
+    try {
+      const next = await api(`/api/games/${game._id}/handout`, {
+        method: "PUT",
+        headers: accessHeaders(game._id, loggedInPlayer),
+        body: formBody({from: loggedInPlayer, to})
+      });
+      handoutSeenRef.current = next.lastHandout?.at || handoutSeenRef.current;
+      applyRemoteGame(next);
+      showNotice(`${to} drinks ${drinkText(next.lastHandout?.amount || 0, next.drinkType)}. Cheers!`, "success", 3500);
+    } catch (error) {
+      showNotice(error.status === 400 ? `${to} isn't at the table any more. Pick someone else.` : "Couldn't hand those out. Try again.", "error");
+      void resync();
+    }
+  }
+
+  // Same players, same house rules, a fresh deck. The first to tap starts it; the rest join it.
+  async function rematch() {
+    if (!game || rematchBusy) return;
+    setRematchBusy(true);
+    try {
+      const result = await api(`/api/games/${game._id}/rematch`, {
+        method: "POST",
+        headers: accessHeaders(game._id, loggedInPlayer),
+        body: formBody({player: loggedInPlayer})
+      });
+      if (result.created) {
+        saveAccess(result.game._id, result.game.access);
+        enterGame(result.game, loggedInPlayer);
+        showNotice("Rematch! Everyone else gets a Join button.", "success", 3500);
+      } else {
+        await joinGame(result.rematchId, loggedInPlayer);
+      }
+    } catch (error) {
+      showNotice(error.status === 403 ? "Sign in as yourself to play the rematch." : "Couldn't start the rematch. Try again.", "error");
+    } finally {
+      setRematchBusy(false);
+    }
   }
 
   async function leaveGame() {
@@ -710,12 +803,27 @@ export function App() {
               <TabButton key={tab.id} active={activeTab === tab.id} onClick={() => setActiveTab(tab.id)} icon={tab.icon}>{tab.label}</TabButton>
             ))}
           </nav>
-          {game && (
-            <div className="hidden items-center gap-2 rounded-full border border-white/10 bg-black/20 py-1 pr-3 pl-1 text-sm text-emerald-50 sm:flex">
-              <Avatar name={loggedInPlayer} size="sm" />
-              <span className="font-semibold">{loggedInPlayer}</span>
-            </div>
-          )}
+          <div className="flex items-center gap-2">
+            {game && (
+              <div className="hidden items-center gap-2 rounded-full border border-white/10 bg-black/20 py-1 pr-3 pl-1 text-sm text-emerald-50 sm:flex">
+                <Avatar name={loggedInPlayer} size="sm" />
+                <span className="font-semibold">{loggedInPlayer}</span>
+              </div>
+            )}
+            <button
+              type="button"
+              className="sound-toggle"
+              onClick={() => {
+                setMuted(!muted);
+                if (muted) window.setTimeout(sounds.right, 50);
+              }}
+              aria-pressed={!muted}
+              aria-label={muted ? "Sound off: turn on" : "Sound on: mute"}
+              title={muted ? "Sound off" : "Sound on"}
+            >
+              {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -754,6 +862,8 @@ export function App() {
               onRemovePlayer={removePlayer}
               onImBack={() => imBack()}
               onShowScores={() => setActiveTab("scores")}
+              onRematch={rematch}
+              rematchBusy={rematchBusy}
             />
             </>
           ) : (
@@ -816,6 +926,9 @@ export function App() {
 
       {notice && <Toast notice={notice} />}
       {drinkDialog && <DrinkDialog details={drinkDialog} onClose={() => setDrinkDialog(null)} />}
+      {myHandout && !drinkDialog && !cardAnimation && activeTab === "game" && !showMenu && (
+        <HandoutDialog handout={myHandout} game={game} me={loggedInPlayer} onGive={giveHandout} />
+      )}
     </div>
   );
 }
