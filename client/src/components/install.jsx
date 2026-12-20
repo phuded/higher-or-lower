@@ -35,7 +35,7 @@ export function InstallCard() {
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <p className="font-semibold text-white">Add to home screen</p>
-          <p className="text-xs text-emerald-100/60">Opens full screen, like an app</p>
+          <p className="text-xs text-emerald-100/60">Full screen like an app, with turn alerts</p>
         </div>
         <Button size="sm" onClick={add} aria-expanded={promptable ? undefined : open}><Plus size={16} /> Add</Button>
         <button type="button" className="install-close" onClick={dismissInstall} aria-label="Hide this"><X size={16} /></button>

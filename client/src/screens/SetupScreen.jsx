@@ -7,6 +7,7 @@ import {drinkOptions, activePlayers, tableName} from "../lib/game";
 import {SetupCard, SummaryRow, Sheet, Empty, Field, PlayerName, Avatar} from "../components/ui";
 import {PlayingCard} from "../components/cards";
 import {InstallCard} from "../components/install";
+import {AlertsCard} from "../components/alerts";
 
 export const drinkIcons = {
   drink_beer_draught: Beer,
@@ -124,6 +125,7 @@ export function SetupScreen(props) {
         <Hero />
 
         <InstallCard />
+        <AlertsCard me={setup.playerName} compact />
 
         <ActiveGames
           games={games}

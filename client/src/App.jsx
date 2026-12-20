@@ -3,6 +3,7 @@ import {ListOrdered, Play, Spade, Trophy, Volume2, VolumeX} from "lucide-react";
 import {accessHeaders, gameLink, inviteLink, ownerToken, playerToken, rememberSeat, rememberedSeat, saveAccess, saveSignIn, seatToken, signedInPlayer, signOut, takeInviteToken} from "./access";
 import {cn} from "./lib/utils";
 import {isMuted, setMuted, sounds, subscribeToMute} from "./lib/sounds";
+import {keepAlertsWith} from "./lib/alerts";
 import {useLiveGame} from "./live";
 import {api, formBody} from "./lib/api";
 import {CARD_FLIP_MS, WRONG_CARD_PAUSE_MS, initialSetup, gameLabel, tableName, yourTurnElsewhere, guessCount, isNewerGame, sameCard, drinkText, preload, setCookie, getCookie} from "./lib/game";
@@ -391,6 +392,7 @@ export function App() {
     }
 
     saveSignIn(result.player.name, result.token);
+    void keepAlertsWith(result.player.name, result.token);
     setIsAdmin(Boolean(result.admin));
     selectPlayer(result.player.name);
     void loadPlayers();

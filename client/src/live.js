@@ -64,6 +64,8 @@ export function useLiveGame({onMessage, onReconnected}) {
       hasConnectedRef.current = true;
       attemptRef.current = 0;
       setStatus("live");
+      // Opened in the background: alerts should still reach this player
+      if (document.visibilityState === "hidden") socket.send("away");
       heartbeatTimerRef.current = window.setInterval(ping, HEARTBEAT_MS);
       if (isReconnect) {
         handlersRef.current.onReconnected?.();
@@ -129,10 +131,24 @@ export function useLiveGame({onMessage, onReconnected}) {
         ping();
       }
     };
+    // Tell the server when the game goes into the background (phone locked, another app),
+    // so "your turn" arrives as an alert instead of on a screen nobody is looking at
+    const report = () => {
+      const socket = socketRef.current;
+      if (socket?.readyState === WebSocket.OPEN) socket.send(document.visibilityState === "hidden" ? "away" : "here");
+    };
+    const away = () => {
+      const socket = socketRef.current;
+      if (socket?.readyState === WebSocket.OPEN) socket.send("away");
+    };
+    document.addEventListener("visibilitychange", report);
     document.addEventListener("visibilitychange", wake);
+    window.addEventListener("pagehide", away);
     window.addEventListener("online", wake);
     window.addEventListener("pageshow", wake);
     return () => {
+      document.removeEventListener("visibilitychange", report);
+      window.removeEventListener("pagehide", away);
       document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("online", wake);
       window.removeEventListener("pageshow", wake);

@@ -8,6 +8,12 @@ import {spawn} from "node:child_process";
 import net from "node:net";
 import WebSocket from "ws";
 import mongoose from "mongoose";
+import https from "node:https";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {execFileSync} from "node:child_process";
 
 const PORT = 18000 + Math.floor(Math.random() * 1000);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -19,6 +25,21 @@ const mongoUp = await new Promise(resolve => {
 });
 
 let server;
+
+// A throwaway certificate for a stand-in push service on this machine (push services are
+// always https). Only the test server trusts it. Without openssl the alerts test is skipped.
+const pushCert = (() => {
+    try {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hol-push-"));
+        const keyFile = path.join(dir, "key.pem");
+        const certFile = path.join(dir, "cert.pem");
+        execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "1", "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1", "-keyout", keyFile, "-out", certFile], {stdio: "ignore"});
+        return {certFile, key: fs.readFileSync(keyFile), cert: fs.readFileSync(certFile)};
+    }
+    catch (e) {
+        return null;
+    }
+})();
 
 async function api(path, {method = "GET", body, headers = {}} = {}) {
 
@@ -120,7 +141,7 @@ describe("live game", {skip: !mongoUp && "MongoDB is not running on localhost:27
     before(async () => {
 
         server = spawn(process.execPath, ["src/server.js"], {
-            env: {...process.env, PORT: String(PORT), MONGO_DB: DB, NODE_ENV: "development", ADMIN_PLAYERS: "boss"},
+            env: {...process.env, PORT: String(PORT), MONGO_DB: DB, NODE_ENV: "development", ADMIN_PLAYERS: "boss", ...(pushCert ? {NODE_EXTRA_CA_CERTS: pushCert.certFile} : {})},
             stdio: ["ignore", "pipe", "pipe"]
         });
 
@@ -375,6 +396,82 @@ describe("live game", {skip: !mongoUp && "MongoDB is not running on localhost:27
         const me = players.find(player => player.name === "sue");
         assert.equal(me.totalDrinks, total);
         assert.equal(me.maxFingers, biggest);
+    });
+
+    test("turn alerts reach a player who isn't looking, and never one who is", {skip: !pushCert && "openssl is not installed"}, async () => {
+
+        // A stand-in push service: records who each alert was for
+        const received = [];
+        const pushService = https.createServer({key: pushCert.key, cert: pushCert.cert}, (request, response) => {
+            request.resume();
+            request.on("end", () => {
+                received.push(request.url.slice(1));
+                response.writeHead(201).end();
+            });
+        });
+        await new Promise(resolve => pushService.listen(0, "127.0.0.1", resolve));
+        const pushBase = `https://127.0.0.1:${pushService.address().port}`;
+        const phone = name => {
+            const keys = crypto.createECDH("prime256v1");
+            keys.generateKeys();
+            return JSON.stringify({endpoint: `${pushBase}/${name}`, keys: {p256dh: keys.getPublicKey("base64url"), auth: crypto.randomBytes(16).toString("base64url")}});
+        };
+        const waitForAlert = async (name, count) => {
+            for (let i = 0; i < 40 && received.filter(who => who === name).length < count; i++) await new Promise(resolve => setTimeout(resolve, 50));
+            return received.filter(who => who === name).length;
+        };
+
+        try {
+            const token = async name => (await api("/api/session", {method: "POST", body: {name, pin: "7788"}})).body.token;
+            const pia = await token("pia");
+            const raj = await token("raj");
+
+            assert.equal((await api("/api/push/key")).status, 200);
+            assert.equal((await api("/api/push/subscribe", {method: "POST", body: {subscription: phone("pia")}})).status, 401, "signed in only");
+            assert.equal((await api("/api/push/subscribe", {method: "POST", headers: {"X-Player-Token": pia}, body: {subscription: JSON.stringify({endpoint: "http://example.com/x", keys: {p256dh: "a", auth: "b"}})}})).status, 400, "push services only");
+            assert.equal((await api("/api/push/subscribe", {method: "POST", headers: {"X-Player-Token": pia}, body: {subscription: phone("pia")}})).status, 200);
+            assert.equal((await api("/api/push/subscribe", {method: "POST", headers: {"X-Player-Token": raj}, body: {subscription: phone("raj")}})).status, 200);
+
+            const listed = (await api("/api/players?num=100")).body.players.find(player => player.name === "pia");
+            assert.equal(listed.pushSubscriptions, undefined, "a phone's push address is never sent out");
+
+            const body = [["name", "alerts"], ["owner", "pia"], ["players[]", "pia"], ["players[]", "raj"], ["drinkType", "sip"], ["playAsAnyone", "false"], ["removeCards", "true"], ["wholePack", "false"], ["betAnyCard", "true"], ["limitBetsToOne", "false"]];
+            const game = (await api("/api/games", {method: "POST", headers: {"X-Player-Token": pia}, body})).body;
+            const rajSeat = (await api(`/api/games/${game._id}/players`, {method: "PUT", headers: {"X-Player-Token": raj}, body: {"players[]": "raj"}})).body.access.seats.raj;
+            const piaSeat = game.access.seats.pia;
+            const play = async (who, seat) => {
+                const now = (await api(`/api/games/${game._id}`)).body;
+                return api(`/api/games/${game._id}`, {method: "PUT", headers: {"X-Seat-Token": seat}, body: {guess: String(now.currentCard.value < 8), bet: "0", playerName: who, loggedInPlayerName: who}});
+            };
+
+            // Raj has the game open and on screen: no alert
+            const rajSocket = join(game._id, "raj", rajSeat);
+            await opened(rajSocket);
+            await waitFor(rajSocket, message => message.presence?.includes("raj"), "raj online");
+            assert.equal((await play("pia", piaSeat)).status, 200);
+            assert.equal(await waitForAlert("raj", 1), 0, "looking at the game: no alert");
+
+            // Pia isn't connected at all: alerted when it's her turn
+            assert.equal((await play("raj", rajSeat)).status, 200);
+            assert.equal(await waitForAlert("pia", 1), 1, "game closed: alerted");
+
+            // Raj locks his phone: the socket stays open, but he gets an alert
+            rajSocket.send("away");
+            await new Promise(resolve => setTimeout(resolve, 100));
+            assert.equal((await play("pia", piaSeat)).status, 200);
+            assert.equal(await waitForAlert("raj", 1), 1, "phone locked: alerted");
+
+            // Back on screen: no more alerts
+            rajSocket.send("here");
+            await new Promise(resolve => setTimeout(resolve, 100));
+            assert.equal((await play("raj", rajSeat)).status, 200);
+            assert.equal((await play("pia", piaSeat)).status, 200);
+            assert.equal(await waitForAlert("raj", 2), 1, "back on screen: no alert");
+            rajSocket.close();
+        }
+        finally {
+            pushService.close();
+        }
     });
 
     test("a handout goes to the player picked, once; a finished game's rematch is shared", async () => {

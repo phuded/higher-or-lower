@@ -51,6 +51,15 @@ export function removeConnection(gameId, playerName, connection) {
     }
 }
 
+// Has the game open and on screen on some device (a phone that's locked or in another
+// app says "away" first, so it gets an alert instead)
+export function isWatching(gameId, playerName) {
+
+    const connections = games.get(gameId)?.get(playerName);
+
+    return Boolean(connections) && [...connections].some((connection) => connection.readyState === 1 && connection.visible !== false);
+}
+
 export function onlinePlayers(gameId) {
 
     return [...(games.get(gameId)?.keys() || [])];

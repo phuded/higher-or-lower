@@ -6,6 +6,7 @@ import {activePlayers, tableName} from "../lib/game";
 import {ConnectionPill, PresenceDot, TablePill, InfoTile, ProgressBar, Avatar} from "../components/ui";
 import {ResultBadge, DeckStack, CardLane} from "../components/cards";
 import {Awards} from "../components/Awards";
+import {AlertsCard} from "../components/alerts";
 
 export function GameScreen({game, players, loggedInPlayer, online, recentlyJoined, connection, onCopyInvite, currentBet, maxBet, canPlay, canBet, cardAnimation, cardLane, onBet, onPlay, onBack, onLeave, isOwner, onPause, onContinue, onRemovePlayer, onImBack, onCopyGameLink, onShowScores, onRematch, rematchBusy}) {
   const displayStatus = cardAnimation ? (cardAnimation.revealing ? cardAnimation.status : undefined) : game.status;
@@ -192,6 +193,8 @@ export function GameScreen({game, players, loggedInPlayer, online, recentlyJoine
             <InfoTile label="Max bet" value={maxBet} />
           </div>
         </div>
+
+        <AlertsCard me={loggedInPlayer} />
 
         <div className="grid grid-cols-2 gap-2">
           <Button variant="secondary" onClick={onBack}><LayoutGrid size={16} /> Menu</Button>

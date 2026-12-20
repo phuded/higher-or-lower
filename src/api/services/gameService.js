@@ -1,6 +1,7 @@
 import Game, {Card, GamePlayer} from "../models/game.js";
 import {updatePlayer, addHandoutDrink} from "./playerService.js";
 import {broadcast, closeGame} from "./realtime.js";
+import {alertPlayer} from "./push.js";
 import {newToken, holdsSeat, isOwner as holdsOwnerToken, isLegacyGame, findSeat} from "./access.js";
 
 // The game's creator controls it (pause, carry on, remove players, delete, invite links): by the
@@ -10,6 +11,21 @@ function isOwner(game, ownerToken, signedInAs = null){
     return holdsOwnerToken(game, ownerToken) || Boolean(signedInAs && signedInAs === game.owner);
 }
 
+
+// What to call a table in an alert (tables named by their start time go by their creator)
+function tableName(game){
+
+    return !game.name || /^\d{1,4}[/.-]/.test(game.name) ? `${game.owner}'s table` : game.name;
+}
+
+// Alert whoever's turn it is now, if it just became theirs and they aren't looking
+function alertTurn(game, previousPlayerName){
+
+    if(game.cardsLeft > 0 && !game.paused && game.currentPlayerName && game.currentPlayerName !== previousPlayerName){
+
+        void alertPlayer(game._id.toString(), game.currentPlayerName, {title: "Your turn", body: `${tableName(game)}: higher or lower?`});
+    }
+}
 
 // Push the new game state to everyone connected to it, including the player who
 // made the change (their other devices need it; their current screen ignores it).
@@ -185,6 +201,11 @@ export async function rematch(id, playerName, signedInAs, seatToken, res, attemp
 
     notifyClients(id, game, null);
 
+    players.filter(name => name !== playerName).forEach(name => {
+
+        void alertPlayer(id, name, {title: "Rematch!", body: `${playerName} started a rematch of ${tableName(game)}`, url: `/${next._id}/`});
+    });
+
     return res.send({rematchId: next._id.toString(), created: true, game: {...next.toJSON(), access: {owner: next.ownerToken, seats: seatTokens(next.players)}}});
 }
 
@@ -251,6 +272,8 @@ export async function giveHandout(id, from, to, seatToken, signedInAs, res, atte
     await addHandoutDrink(to, amount);
 
     notifyClients(id, game, null);
+
+    void alertPlayer(id, to, {title: `${from} says drink!`, body: `${amount} ${game.drinkType}${amount === 1 ? "" : "s"} at ${tableName(game)}`, tag: `drink-${id}`});
 
     return res.send(game);
 }
@@ -319,6 +342,8 @@ export async function updateGame(id, playerName, loggedInPlayerName, guess, bet,
         return res.status(400).send({error: "Cannot update game: " + id + ": Invalid bet: " + bet});
     }
 
+    const previousPlayerName = game.currentPlayerName;
+
     // Make changes
     const gameUpdated = playTurn(game, guess, bet);
 
@@ -347,6 +372,8 @@ export async function updateGame(id, playerName, loggedInPlayerName, guess, bet,
 
     // Notify via WS
     notifyClients(id, game, null);
+
+    alertTurn(game, previousPlayerName);
 
     return res.send(game);
 };
@@ -740,6 +767,12 @@ export async function setPaused(id, paused, withoutMissing, ownerToken, res, sig
     }
 
     notifyClients(id, game, playerUpdates.removed.length ? playerUpdates : null);
+
+    // Back from a pause: tell whoever's turn it is
+    if(!paused){
+
+        alertTurn(game, null);
+    }
 
     return res.send(game);
 }

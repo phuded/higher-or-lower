@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import {getPlayer, getPlayers, deletePlayer} from "../controllers/playerController.js";
 import {signIn, whoAmI} from "../services/session.js";
+import {getPushKey, subscribe, unsubscribe} from "../services/push.js";
 import {getGame, getGames, createGame, updateGame, deleteGame, updateGamePlayers, getInvites, setPaused, rematch, giveHandout} from "../controllers/gameController.js";
 
 export default function routes(app) {
@@ -30,6 +31,11 @@ export default function routes(app) {
 
     app.route(root + "/api/session").post(signIn);
     app.route(root + "/api/session").get(whoAmI);
+
+    // "Your turn" alerts
+    app.route(root + "/api/push/key").get(getPushKey);
+    app.route(root + "/api/push/subscribe").post(subscribe);
+    app.route(root + "/api/push/unsubscribe").post(unsubscribe);
 
     app.route(root + "/api/players/:name").delete(deletePlayer);
 

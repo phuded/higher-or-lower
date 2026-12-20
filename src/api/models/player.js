@@ -12,12 +12,19 @@ let playerSchema = new mongoose.Schema({
   totalDrinks: { type: Number, default: 0 },
   lastPlayed: Date,
   // scrypt hash of the 4-digit PIN; never read unless asked for, never sent
-  pinHash: {type: String, select: false}
+  pinHash: {type: String, select: false},
+  // Phones that get "your turn" alerts; never read unless asked for, never sent
+  pushSubscriptions: {
+    type: [{_id: false, endpoint: String, keys: {p256dh: String, auth: String}, createdAt: Date}],
+    default: undefined,
+    select: false
+  }
 });
 
 playerSchema.methods.toJSON = function() {
   const obj = this.toObject();
   delete obj.pinHash;
+  delete obj.pushSubscriptions;
   return obj;
 };
 

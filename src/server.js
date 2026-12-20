@@ -12,6 +12,7 @@ import Game from "./api/models/game.js";
 import {addConnection, removeConnection} from "./api/services/realtime.js";
 import {holdsSeat, upgradeOldGames} from "./api/services/access.js";
 import {loadSessionSecret} from "./api/services/session.js";
+import {loadPushKeys} from "./api/services/push.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const config = JSON.parse(fs.readFileSync(path.join(__dirname, "../config.json"), "utf8"));
@@ -101,6 +102,7 @@ process.on("uncaughtException", function(error) {
 mongoose.connection.once('open', async function() {
 
     await loadSessionSecret();
+    await loadPushKeys();
     await upgradeOldGames(Game);
 
 
@@ -179,9 +181,16 @@ server.on("upgrade", async function(request, socket, head) {
 
             connection.isAlive = true;
 
-            if (!isBinary && data.toString() === "ping") {
+            const text = isBinary ? "" : data.toString();
+
+            if (text === "ping") {
 
                 connection.send("pong");
+            }
+            // The page went into the background, or came back
+            else if (text === "away" || text === "here") {
+
+                connection.visible = text === "here";
             }
         });
 
