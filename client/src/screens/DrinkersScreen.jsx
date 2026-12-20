@@ -13,8 +13,8 @@ export function DrinkersScreen({state, loading, onSort, onPage, onReload}) {
   ];
   const stats = [
     ["maxFingers", "Drinks", "text-gold"],
-    ["maxCorrect", "Best", "text-emerald-300"],
-    ["maxIncorrect", "Worst", "text-rose-300"]
+    ["maxCorrect", "Best run", "text-emerald-300"],
+    ["maxIncorrect", "Worst run", "text-rose-300"]
   ];
   const showPodium = state.start === 0 && state.orderBy === "maxFingers" && state.dir === "desc" && state.players.length >= 3;
   const rows = showPodium ? state.players.slice(3) : state.players;
