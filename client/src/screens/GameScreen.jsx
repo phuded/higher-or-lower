@@ -68,9 +68,8 @@ export function GameScreen({game, players, loggedInPlayer, online, recentlyJoine
             )}
           </div>
           <div className="flex shrink-0 gap-2 pt-0.5">
-            {/* On narrow phones just the icon and number, so the heading beside them has room */}
-            <TablePill icon={<Layers size={14} />} title={`${game.cardsLeft} cards left`} label={gameOver ? "No cards" : <>{game.cardsLeft}<span className="max-[419px]:hidden"> left</span></>} />
-            <TablePill icon={<Coins size={14} />} title={`${game.bet} in the pot`} label={<><span className="max-[419px]:hidden">Pot </span>{game.bet}</>} highlight={game.bet > 0} />
+            <TablePill icon={<Layers size={14} />} label={gameOver ? "No cards" : `${game.cardsLeft} left`} />
+            <TablePill icon={<Coins size={14} />} label={`Pot ${game.bet}`} highlight={game.bet > 0} />
           </div>
         </div>
 
@@ -275,9 +274,8 @@ function PausedLobby({game, players, loggedInPlayer, isOnline, isOwner, onContin
 // so the card area always fits the screen (phone, iPad, laptop, portrait or landscape).
 // Long names get a smaller heading rather than a second line
 function headingSize(text) {
-  if (text.length > 16) return "text-lg sm:text-2xl";
-  if (text.length > 11) return "text-xl sm:text-3xl";
-  return "text-2xl sm:text-3xl";
+  const step = text.length > 16 ? "is-size-4" : text.length > 14 ? "is-size-3" : text.length > 12 ? "is-size-2" : text.length > 9 ? "is-size-1" : "";
+  return cn("text-2xl sm:text-3xl", step);
 }
 
 export function useFitCards(ref) {

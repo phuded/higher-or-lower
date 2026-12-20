@@ -804,6 +804,14 @@ body:has(input:not([type="checkbox"], [type="radio"]):focus, textarea:focus) .bo
   }
 }
 
+/* Outside Tailwind's layers on purpose, so they also beat the small-phone heading sizes */
+@media (max-width: 639px) {
+  .felt-title.is-size-1 { font-size: 1.1rem !important; }
+  .felt-title.is-size-2 { font-size: 1.05rem !important; }
+  .felt-title.is-size-3 { font-size: 0.95rem !important; }
+  .felt-title.is-size-4 { font-size: 0.85rem !important; }
+}
+
 .result-line {
   display: flex;
   min-height: 1.5rem;
