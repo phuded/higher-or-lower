@@ -200,27 +200,29 @@ export function SetupScreen(props) {
             </SetupCard>
 
             <SetupCard step={4} title="House rules">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                <span className="min-w-0">
-                  <span className="block font-semibold text-white">Aces</span>
-                  <span className="block text-xs text-emerald-100/60">{setup.options.acesLow ? "Lowest card, below a 2" : "Highest card, above a king"}</span>
-                </span>
-                <div className="segmented w-full sm:w-56" role="radiogroup" aria-label="Aces">
-                  {[[false, "High"], [true, "Low"]].map(([low, label]) => (
-                    <button
-                      key={label}
-                      type="button"
-                      role="radio"
-                      aria-checked={Boolean(setup.options.acesLow) === low}
-                      className={cn(Boolean(setup.options.acesLow) === low && "is-active")}
-                      onClick={() => onSetupChange((state) => ({...state, options: {...state.options, acesLow: low}}))}
-                    >
-                      Aces {label.toLowerCase()}
-                    </button>
-                  ))}
-                </div>
-              </div>
               <div className="grid gap-2 sm:grid-cols-2">
+                {/* A card like the switches below, across the full width: a two-way choice, not on/off */}
+                <div className="toggle-row sm:col-span-2">
+                  <span className="min-w-0">
+                    <span className="block font-semibold text-white">Aces</span>
+                    <span className="block text-xs text-emerald-100/60">{setup.options.acesLow ? "Low: below a 2" : "High: above a king"}</span>
+                  </span>
+                  <div className="ace-choice" role="radiogroup" aria-label="Aces">
+                    {[[false, "High"], [true, "Low"]].map(([low, label]) => (
+                      <button
+                        key={label}
+                        type="button"
+                        role="radio"
+                        aria-checked={Boolean(setup.options.acesLow) === low}
+                        aria-label={`Aces ${label.toLowerCase()}`}
+                        className={cn(Boolean(setup.options.acesLow) === low && "is-active")}
+                        onClick={() => onSetupChange((state) => ({...state, options: {...state.options, acesLow: low}}))}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 {gameOptions.map(([key, label, hint]) => (
                   <label key={key} className="toggle-row">
                     <span className="min-w-0">
