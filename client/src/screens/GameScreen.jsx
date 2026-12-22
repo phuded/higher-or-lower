@@ -39,7 +39,7 @@ export function GameScreen({game, players, loggedInPlayer, online, recentlyJoine
           <div className="flex shrink-0 items-center gap-2">
             {isOwner && !gameOver && !paused && (
               <button className="table-pill" onClick={onPause} title="Pause the game: everyone rejoins later" aria-label="Pause">
-                <Pause size={14} /> <span className="max-[419px]:hidden">Pause</span>
+                <Pause size={14} /> <span className="max-sm:hidden">Pause</span>
               </button>
             )}
             <ConnectionPill status={connection} />
