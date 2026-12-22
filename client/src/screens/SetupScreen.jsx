@@ -8,6 +8,7 @@ import {SetupCard, SummaryRow, Sheet, Empty, Field, PlayerName, Avatar} from "..
 import {PlayingCard} from "../components/cards";
 import {InstallCard} from "../components/install";
 import {AlertsCard} from "../components/alerts";
+import {APP_VERSION, releases, hasUnseenRelease, markReleaseSeen} from "../lib/releases";
 
 export const drinkIcons = {
   drink_beer_draught: Beer,
@@ -78,6 +79,32 @@ export function SetupScreen(props) {
           })}
         </div>
         {!loading.games && games.length === 0 && <Empty>No games yet. Start a new one.</Empty>}
+      </Sheet>
+    );
+  }
+
+  if (view === "releases") {
+    return (
+      <Sheet title="What's new" subtitle={`You're on version ${APP_VERSION}`} onBack={() => onView("form")}>
+        <div className="grid gap-6 p-2">
+          {releases.map((release) => (
+            <article key={release.version} className="grid gap-3">
+              <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <span className={cn("release-tag", release.version === APP_VERSION && "is-current")}>v{release.version}</span>
+                <h2 className="font-display text-lg font-bold text-white">{release.title}</h2>
+                <span className="text-xs text-emerald-100/50">{release.date}</span>
+              </header>
+              {release.sections.map((section, index) => (
+                <div key={section.heading || index} className="grid gap-1.5">
+                  {section.heading && <h3 className="eyebrow">{section.heading}</h3>}
+                  <ul className="release-list">
+                    {section.items.map((item) => <li key={item}>{item}</li>)}
+                  </ul>
+                </div>
+              ))}
+            </article>
+          ))}
+        </div>
       </Sheet>
     );
   }
@@ -268,7 +295,27 @@ export function SetupScreen(props) {
           </Button>
         )}
       </aside>
+
+      <WhatsNewLink onOpen={() => onView("releases")} />
     </div>
+  );
+}
+
+// Bottom of the menu: the version, and a gold dot until you've read what's new in it
+function WhatsNewLink({onOpen}) {
+  const [unseen] = useState(hasUnseenRelease);
+  return (
+    <button
+      type="button"
+      className="whats-new-link lg:col-span-2"
+      onClick={() => {
+        markReleaseSeen();
+        onOpen();
+      }}
+    >
+      Version {APP_VERSION} · What's new
+      {unseen && <span className="whats-new-dot" aria-label="New" />}
+    </button>
   );
 }
 

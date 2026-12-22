@@ -466,6 +466,60 @@ body:has(input:not([type="checkbox"], [type="radio"]):focus, textarea:focus) .bo
   padding: 0.75rem 0.9rem;
 }
 
+/* What's new */
+.whats-new-link {
+  display: inline-flex;
+  justify-self: center;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 999px;
+  padding: 0.5rem 0.9rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: rgb(209 250 229 / 0.55);
+  cursor: pointer;
+}
+
+.whats-new-link:hover {
+  color: white;
+}
+
+.whats-new-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--color-gold);
+  box-shadow: 0 0 0 3px rgb(245 185 66 / 0.2);
+}
+
+.release-tag {
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 999px;
+  padding: 0.1rem 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: rgb(209 250 229 / 0.7);
+}
+
+.release-tag.is-current {
+  border-color: rgb(245 185 66 / 0.5);
+  background: rgb(245 185 66 / 0.12);
+  color: var(--color-gold);
+}
+
+.release-list {
+  display: grid;
+  gap: 0.35rem;
+  padding-left: 1.1rem;
+  list-style: disc;
+  font-size: 0.875rem;
+  color: rgb(236 253 245 / 0.85);
+}
+
+.release-list li::marker {
+  color: rgb(245 185 66 / 0.7);
+}
+
 /* House rules: aces high or low, a small two-way pill in the gold of the switches */
 .ace-choice {
   display: inline-flex;
