@@ -55,7 +55,9 @@ export async function createGame(req, res) {
         betAnyCard: gameBody.betAnyCard,
         limitBetsToOne: gameBody.limitBetsToOne,
         // Older clients don't send it: the house rule is on unless turned off
-        giveDrinks: gameBody.giveDrinks == null ? true : gameBody.giveDrinks
+        giveDrinks: gameBody.giveDrinks == null ? true : gameBody.giveDrinks,
+        // Older clients don't send it: aces stay high
+        acesLow: gameBody.acesLow === true || gameBody.acesLow === "true"
     };
 
     return sCreateGame(game, res);

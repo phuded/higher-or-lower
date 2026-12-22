@@ -64,6 +64,8 @@ let gameSchema = new mongoose.Schema({
     limitBetsToOne: Boolean,
     // House rule: every 3 right in a row lets you hand out drinks
     giveDrinks: {type: Boolean, default: true},
+    // House rule: an ace counts as 1, below a 2 (off: aces are high, above a king)
+    acesLow: {type: Boolean, default: false},
     pendingHandouts: {type: [handoutSchema], default: []},
     lastHandout: lastHandoutSchema,
     // Set once someone starts a rematch of this (finished) game

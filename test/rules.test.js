@@ -116,6 +116,29 @@ describe("a turn", () => {
         assert.equal(lower.status, true);
     });
 
+    test("aces are high unless the table plays them low", () => {
+
+        // Ace (14) after a king: higher when aces are high, lower when they're low
+        const high = makeGame({current: 13, next: [14]});
+        const low = makeGame({current: 13, next: [14], acesLow: true});
+
+        rules.playTurn(high, true, 0);
+        rules.playTurn(low, true, 0);
+
+        assert.equal(high.status, true);
+        assert.equal(low.status, false);
+
+        // A 2 after an ace: lower when aces are high, higher when they're low
+        const fromHigh = makeGame({current: 14, next: [2]});
+        const fromLow = makeGame({current: 14, next: [2], acesLow: true});
+
+        rules.playTurn(fromHigh, true, 0);
+        rules.playTurn(fromLow, true, 0);
+
+        assert.equal(fromHigh.status, false);
+        assert.equal(fromLow.status, true);
+    });
+
     test("the new card becomes the current card and the count drops", () => {
 
         const game = makeGame({current: 5, next: [9, 2]});

@@ -1625,6 +1625,46 @@ button.table-pill:hover {
   animation: dialog-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
+/* The sign-in pop-up sits near the top, so the phone keyboard doesn't cover it */
+.dialog-backdrop.is-top {
+  align-items: start;
+  overflow-y: auto;
+  padding-top: calc(env(safe-area-inset-top) + 4rem);
+}
+
+.player-sheet {
+  overflow: visible;
+}
+
+/* Top bar: who's playing (tap to sign in or change player) */
+.player-button {
+  display: inline-flex;
+  max-width: 9rem;
+  height: 2.5rem;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.2);
+  padding: 0 0.85rem 0 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: rgb(236 253 245);
+  cursor: pointer;
+}
+
+.player-button:hover {
+  border-color: rgb(255 255 255 / 0.25);
+}
+
+.player-button.is-signed-out {
+  border-color: rgb(245 185 66 / 0.5);
+  background: rgb(245 185 66 / 0.12);
+  padding: 0 0.9rem;
+  color: var(--color-gold);
+}
+
 @keyframes fade-in {
   from { opacity: 0; }
 }

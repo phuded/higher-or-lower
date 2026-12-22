@@ -176,7 +176,8 @@ export async function rematch(id, playerName, signedInAs, seatToken, res, attemp
         wholePack: game.wholePack,
         betAnyCard: game.betAnyCard,
         limitBetsToOne: game.limitBetsToOne,
-        giveDrinks: game.giveDrinks !== false
+        giveDrinks: game.giveDrinks !== false,
+        acesLow: game.acesLow === true
     });
 
     game.rematchId = next._id.toString();
@@ -868,8 +869,10 @@ function playTurn(game, guess, bet){
 
     const nextCard = setCard(game);
 
-    const guessedHigher = guess && (nextCard.value >= currentCardValue);
-    const guessedLower = !guess && (currentCardValue >= nextCard.value);
+    // Aces are 14 in the pack: high unless the table plays them low, as 1
+    const rank = value => (game.acesLow && value === 14) ? 1 : value;
+    const guessedHigher = guess && (rank(nextCard.value) >= rank(currentCardValue));
+    const guessedLower = !guess && (rank(currentCardValue) >= rank(nextCard.value));
 
     let status = false;
 

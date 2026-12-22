@@ -27,8 +27,6 @@ export const gameOptions = [
 ];
 
 export function SetupScreen(props) {
-  // "Switch" opens the sign-in without signing you out, so you can always go back
-  const [switching, setSwitching] = useState(false);
   const {
     view,
     setup,
@@ -37,8 +35,7 @@ export function SetupScreen(props) {
     games,
     loading,
     onView,
-    onSignIn,
-    onSwitchPlayer,
+    onOpenSignIn,
     onOpenGameList,
     onOpenGamePlayerList,
     onChooseNewGame,
@@ -137,34 +134,7 @@ export function SetupScreen(props) {
           onSeeAll={onOpenGameList}
         />
 
-        <SetupCard step={1} title="Who's playing?" done={Boolean(setup.playerName)}>
-          {setup.playerName && !switching ? (
-            <div className="flex items-center gap-3">
-              <Avatar name={setup.playerName} size="lg" />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm text-emerald-100/60">Playing as</p>
-                <p className="truncate font-display text-xl font-bold text-white">{setup.playerName}</p>
-              </div>
-              <Button variant="secondary" size="sm" onClick={() => setSwitching(true)}>Switch</Button>
-            </div>
-          ) : (
-            <SignInForm
-              key={switching ? "switching" : setup.signInName || ""}
-              initialName={switching ? "" : setup.signInName || ""}
-              players={players}
-              current={switching ? setup.playerName : ""}
-              onSignIn={async (name, pin) => {
-                const problem = await onSignIn(name, pin);
-                if (!problem) setSwitching(false);
-                return problem;
-              }}
-              onCancel={switching ? () => setSwitching(false) : null}
-              onSignOut={switching ? () => { setSwitching(false); onSwitchPlayer(); } : null}
-            />
-          )}
-        </SetupCard>
-
-        <SetupCard step={2} title="Game" done={isNew || Boolean(setup.selectedGameName)}>
+        <SetupCard step={1} title="Game" done={isNew || Boolean(setup.selectedGameName)}>
           <div className="segmented">
             <button className={cn(isNew && "is-active")} onClick={onChooseNewGame}><Plus size={16} /> New game</button>
             <button className={cn(!isNew && "is-active")} onClick={onOpenGameList}><LogIn size={16} /> Join game</button>
@@ -193,7 +163,7 @@ export function SetupScreen(props) {
 
         {isNew && (
           <>
-            <SetupCard step={3} title="Invite players" optional>
+            <SetupCard step={2} title="Invite players" optional>
               <button className="list-row" onClick={onOpenGamePlayerList}>
                 <div className="flex -space-x-2">
                   {setup.extraPlayers.length === 0 && <span className="grid size-9 place-items-center rounded-full border border-dashed border-white/30 text-emerald-100/60"><Plus size={16} /></span>}
@@ -206,7 +176,7 @@ export function SetupScreen(props) {
               </button>
             </SetupCard>
 
-            <SetupCard step={4} title="What are you drinking?">
+            <SetupCard step={3} title="What are you drinking?">
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
                 {drinkOptions.map((option) => {
                   const Icon = drinkIcons[option.id] || Beer;
@@ -229,7 +199,27 @@ export function SetupScreen(props) {
               </div>
             </SetupCard>
 
-            <SetupCard step={5} title="House rules">
+            <SetupCard step={4} title="House rules">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                <span className="min-w-0">
+                  <span className="block font-semibold text-white">Aces</span>
+                  <span className="block text-xs text-emerald-100/60">{setup.options.acesLow ? "Lowest card, below a 2" : "Highest card, above a king"}</span>
+                </span>
+                <div className="segmented w-full sm:w-56" role="radiogroup" aria-label="Aces">
+                  {[[false, "High"], [true, "Low"]].map(([low, label]) => (
+                    <button
+                      key={label}
+                      type="button"
+                      role="radio"
+                      aria-checked={Boolean(setup.options.acesLow) === low}
+                      className={cn(Boolean(setup.options.acesLow) === low && "is-active")}
+                      onClick={() => onSetupChange((state) => ({...state, options: {...state.options, acesLow: low}}))}
+                    >
+                      Aces {label.toLowerCase()}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="grid gap-2 sm:grid-cols-2">
                 {gameOptions.map(([key, label, hint]) => (
                   <label key={key} className="toggle-row">
@@ -261,14 +251,14 @@ export function SetupScreen(props) {
           <h2 className="font-display text-2xl font-bold text-white">{isNew ? "Deal a new table" : "Take a seat"}</h2>
         </div>
         <dl className="hidden gap-2 text-sm lg:grid">
-          <SummaryRow label="Player" value={setup.playerName || "Not chosen"} muted={!setup.playerName} />
+          <SummaryRow label="Player" value={setup.playerName || "Not signed in"} muted={!setup.playerName} />
           <SummaryRow label="Game" value={isNew ? (setup.gameName || "New game") : (setup.selectedGameName || "Not chosen")} muted={!isNew && !setup.selectedGameName} />
           {isNew && <SummaryRow label="Players" value={`${setup.extraPlayers.length + (setup.playerName ? 1 : 0)}`} />}
           {isNew && <SummaryRow label="Drinking" value={drinkOptions.find((option) => option.id === setup.drinkChoice)?.label} />}
         </dl>
         <Button size="lg" className="w-full" disabled={loading.game} onClick={onStart}>
           {loading.game ? <Loader2 className="animate-spin" size={18} /> : <Play size={18} />}
-          {isNew ? "Start game" : "Join game"}
+          {!setup.playerName ? "Sign in to play" : isNew ? "Start game" : "Join game"}
         </Button>
         {hasActiveGame && (
           <Button className="w-full" variant="secondary" onClick={onCancelMenu}>
@@ -397,7 +387,7 @@ function HeroShot() {
 // played before are listed: tap your name, then enter your PIN.
 const PICK_COUNT = 12;
 
-function SignInForm({initialName, players, current, onSignIn, onCancel, onSignOut}) {
+export function SignInForm({initialName, players, current, onSignIn, onCancel, onSignOut}) {
   const knownNames = players.map((player) => player.name);
   const recent = [...players]
     .filter((player) => player.name)
@@ -448,12 +438,7 @@ function SignInForm({initialName, players, current, onSignIn, onCancel, onSignOu
 
   return (
     <form className="grid gap-3" onSubmit={submit}>
-      {current && (
-        <div className="flex items-center justify-between gap-3">
-          <p className="min-w-0 truncate text-sm text-emerald-100/70">Signed in as <b className="text-white">{current}</b></p>
-          <Button type="button" variant="secondary" size="sm" onClick={onCancel}><ArrowLeft size={14} /> Back</Button>
-        </div>
-      )}
+      {current && <p className="min-w-0 truncate text-sm text-emerald-100/70">Signed in as <b className="text-white">{current}</b></p>}
       {picks.length > 0 && (
         <div className="grid gap-2">
           <p className="text-sm text-emerald-100/70">Tap your name</p>

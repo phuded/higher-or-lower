@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
-import {ListOrdered, Play, Spade, Trophy, Volume2, VolumeX} from "lucide-react";
+import {ListOrdered, LogIn, Play, Spade, Trophy, Volume2, VolumeX} from "lucide-react";
 import {accessHeaders, gameLink, inviteLink, ownerToken, playerToken, rememberSeat, rememberedSeat, saveAccess, saveSignIn, seatToken, signedInPlayer, signOut, takeInviteToken} from "./access";
 import {cn} from "./lib/utils";
 import {isMuted, setMuted, sounds, subscribeToMute} from "./lib/sounds";
@@ -8,6 +8,7 @@ import {useLiveGame} from "./live";
 import {api, formBody} from "./lib/api";
 import {CARD_FLIP_MS, WRONG_CARD_PAUSE_MS, initialSetup, gameLabel, tableName, yourTurnElsewhere, guessCount, isNewerGame, sameCard, drinkText, preload, setCookie, getCookie} from "./lib/game";
 import {Avatar, Logo, TabButton, Toast} from "./components/ui";
+import {PlayerSheet} from "./components/PlayerSheet";
 import {DrinkDialog} from "./components/DrinkDialog";
 import {HandoutDialog} from "./components/HandoutDialog";
 import {Button} from "./components/button";
@@ -23,6 +24,8 @@ export function App() {
   const [game, setGame] = useState(null);
   const [showMenu, setShowMenu] = useState(false);
   const [loggedInPlayer, setLoggedInPlayer] = useState("");
+  // The sign-in / change-player pop-up from the top bar
+  const [signInOpen, setSignInOpen] = useState(false);
   const [currentBet, setCurrentBet] = useState(0);
   const [cardAnimation, setCardAnimation] = useState(null);
   // Signed in as an admin (the server decides): can delete any game
@@ -336,6 +339,7 @@ export function App() {
         // Not signed in: ask who they are, then join as them
         pendingRejoinRef.current = {gameId, playerName: null};
         history.replaceState({}, "", "/");
+        setSignInOpen(true);
         showNotice("Sign in with your name and PIN to join the game.", "default", 6000);
       }
     }
@@ -414,6 +418,18 @@ export function App() {
       } catch {
         showNotice("Couldn't rejoin that game.", "error");
       }
+    } else if (game && result.player.name !== loggedInPlayer) {
+      // Changed player mid-game: carry on at this table as them if they're in it
+      const atTable = (game.players || []).some((player) => player.name === result.player.name);
+      if (atTable) {
+        try {
+          await joinGame(game._id, result.player.name);
+        } catch {
+          setShowMenu(true);
+        }
+      } else {
+        setShowMenu(true);
+      }
     }
     return null;
   }
@@ -431,6 +447,8 @@ export function App() {
     signOut();
     setIsAdmin(false);
     setSetup((state) => ({...state, playerName: "", signInName: "", extraPlayers: []}));
+    // Signed out: back to the menu rather than sitting in a game as nobody
+    if (game) setShowMenu(true);
   }
 
   function selectPlayer(name) {
@@ -459,8 +477,7 @@ export function App() {
     if (!me || !playerToken(me.name)) {
       pendingRejoinRef.current = {gameId: gameToJoin._id, playerName: null};
       setSetup((state) => ({...state, playerName: "", signInName: state.signInName || ""}));
-      setSetupView("form");
-      window.scrollTo({top: 0, behavior: "smooth"});
+      setSignInOpen(true);
       showNotice(`Sign in with your name and PIN to join ${tableName(gameToJoin)}.`, "default", 6000);
       return;
     }
@@ -490,8 +507,7 @@ export function App() {
     if (!setup.playerName || !playerToken(setup.playerName)) {
       // Not signed in on this device yet: show the sign-in step with their name ready
       setSetup((state) => ({...state, playerName: "", signInName: state.playerName || state.signInName || ""}));
-      window.scrollTo({top: 0, behavior: "smooth"});
-      showNotice("Enter your PIN to start. New PINs are set the first time.", "default", 5000);
+      setSignInOpen(true);
       return;
     }
 
@@ -512,7 +528,8 @@ export function App() {
             wholePack: setup.options.wholePack,
             betAnyCard: setup.options.betAnyCard,
             limitBetsToOne: setup.options.limitBetsToOne,
-            giveDrinks: setup.options.giveDrinks !== false
+            giveDrinks: setup.options.giveDrinks !== false,
+            acesLow: setup.options.acesLow === true
           })
         });
         saveAccess(createdGame._id, createdGame.access);
@@ -550,6 +567,7 @@ export function App() {
       setActiveTab("game");
       setShowMenu(false);
       history.replaceState({}, "", "/");
+      setSignInOpen(true);
       showNotice("Sign in with your name and PIN to join the game.", "default", 6000);
       return;
     }
@@ -796,11 +814,11 @@ export function App() {
   return (
     <div className="app-shell">
       <header className="app-header">
-        <div className="app-header-inner mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <button className="flex items-center gap-3 text-left" onClick={goToMenu} aria-label="Back to the menu">
+        <div className="app-header-inner mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:gap-4 sm:px-6">
+          <button className="flex min-w-0 items-center gap-2.5 text-left sm:gap-3" onClick={goToMenu} aria-label="Back to the menu">
             <Logo />
             <span className="leading-tight">
-              <span className="block font-display text-lg font-bold tracking-tight text-white sm:text-xl">Higher <span className="text-gold">or</span> Lower</span>
+              <span className="block font-display text-lg font-bold tracking-tight whitespace-nowrap text-white sm:text-xl">Higher <span className="text-gold">or</span> Lower</span>
               <span className="app-subtitle hidden text-xs font-medium text-emerald-100/60 sm:block">The card game for serious drinkers - by Matt Carter</span>
             </span>
           </button>
@@ -809,13 +827,21 @@ export function App() {
               <TabButton key={tab.id} active={activeTab === tab.id} onClick={() => setActiveTab(tab.id)} icon={tab.icon}>{tab.label}</TabButton>
             ))}
           </nav>
-          <div className="flex items-center gap-2">
-            {game && (
-              <div className="hidden items-center gap-2 rounded-full border border-white/10 bg-black/20 py-1 pr-3 pl-1 text-sm text-emerald-50 sm:flex">
-                <Avatar name={loggedInPlayer} size="sm" />
-                <span className="font-semibold">{loggedInPlayer}</span>
-              </div>
-            )}
+          <div className="flex min-w-0 shrink-0 items-center gap-2">
+            {(() => {
+              // In a game you're whoever holds the seat; on the menu, whoever is signed in
+              const shown = (game && !showMenu && loggedInPlayer) || setup.playerName;
+              return shown ? (
+                <button type="button" className="player-button" onClick={() => setSignInOpen(true)} aria-label={`Playing as ${shown}: change player`} title="Change player">
+                  <Avatar name={shown} size="sm" />
+                  <span className="truncate">{shown}</span>
+                </button>
+              ) : (
+                <button type="button" className="player-button is-signed-out" onClick={() => setSignInOpen(true)}>
+                  <LogIn size={16} /> Sign in
+                </button>
+              );
+            })()}
             <button
               type="button"
               className="sound-toggle"
@@ -832,6 +858,23 @@ export function App() {
           </div>
         </div>
       </header>
+
+      {signInOpen && (
+        <PlayerSheet
+          current={setup.playerName}
+          initialName={setup.signInName}
+          players={players}
+          onSignIn={async (name, pin) => {
+            const problem = await signIn(name, pin);
+            if (!problem) setSignInOpen(false);
+            return problem;
+          }}
+          onSignOut={() => {
+            switchPlayer();
+          }}
+          onClose={() => setSignInOpen(false)}
+        />
+      )}
 
       <main className="app-main mx-auto w-full max-w-6xl flex-1 px-4 pt-4 sm:px-6 sm:pt-6 md:pb-10">
         {activeTab === "game" && (
@@ -881,8 +924,7 @@ export function App() {
               games={games}
               loading={loading}
               onView={setSetupView}
-              onSignIn={signIn}
-              onSwitchPlayer={switchPlayer}
+              onOpenSignIn={() => setSignInOpen(true)}
               onOpenGameList={openGameList}
               onOpenGamePlayerList={openGamePlayerList}
               onChooseNewGame={chooseNewGame}

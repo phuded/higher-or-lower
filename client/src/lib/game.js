@@ -14,7 +14,8 @@ export const defaultOptions = {
   removeCards: true,
   limitBetsToOne: false,
   wholePack: false,
-  giveDrinks: true
+  giveDrinks: true,
+  acesLow: false
 };
 
 // How long a wrong card stays in view, after it has landed, before the drink pop-up
