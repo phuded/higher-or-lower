@@ -1,6 +1,6 @@
 {
   "name": "Higher or Lower",
-  "short_name": "Higher/Lower",
+  "short_name": "Higher or Lower",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#06140e",
