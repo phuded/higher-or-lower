@@ -9,46 +9,116 @@ export const releases = [
   {
     version: "3.4",
     date: "22 December 2026",
-    title: "The big redesign",
+    title: "Sign in up top, aces your way",
     sections: [
       {
-        heading: "Latest changes",
         items: [
           "Sign in, change player or sign out from the button at the top right",
           "House rule: play aces high (above a king) or low (below a 2)",
+          "This What's new page, with a dot when there's something new",
+          "The home-screen app is called Higher or Lower",
+          "Pause is just its icon on phones, so the result shows the player's full name"
+        ]
+      }
+    ]
+  },
+  {
+    version: "3.3",
+    date: "20 December 2026",
+    title: "Smoother and nicer to hear",
+    sections: [
+      {
+        items: [
           "New sounds: card swishes, bells, wood notes and clinking glasses instead of beeps",
           "Sound comes back after the app has been in the background",
           "Turns are smooth: the cards keep their size and slide instead of jumping",
           "The result badge names who guessed: \"annika got it wrong!\"",
-          "The home-screen app is called Higher or Lower"
+          "PIN dots that show properly on iPhone",
+          "A wrong guess with nothing bet is still a drink",
+          "A smaller banner, with drinks in the picture",
+          "The bottom bar no longer covers the last buttons"
         ]
-      },
+      }
+    ]
+  },
+  {
+    version: "3.2",
+    date: "20 December 2026",
+    title: "Party tricks",
+    sections: [
       {
-        heading: "Playing",
+        items: [
+          "Game sounds, with a mute button in the top bar",
+          "Hand out drinks after 3 right in a row",
+          "End-of-game awards and a one-tap rematch",
+          "Turn alerts: a buzz when it's your turn, even with the game closed",
+          "The drink pop-up shows sooner and fits the closed iPhone Duo"
+        ]
+      }
+    ]
+  },
+  {
+    version: "3.1",
+    date: "20 December 2026",
+    title: "Settling in",
+    sections: [
+      {
+        items: [
+          "Add the game to your home screen, with a new icon",
+          "Switch player by tapping your name",
+          "Top drinkers: biggest drink, total drinks, and best and worst runs",
+          "Keep a finished game, or hand the table over to someone else",
+          "A quicker card flip, and the result sits above the heading",
+          "Notifications drop in at the top, clear of Higher and Lower"
+        ]
+      }
+    ]
+  },
+  {
+    version: "3.0",
+    date: "19 December 2026",
+    title: "The big redesign",
+    sections: [
+      {
         items: [
           "A new card-table look that fits phones, the iPhone Duo (open or closed), iPads and laptops",
+          "Online: moves show up on everyone's phone straight away, and you can see who's at the table",
           "Sign in on any phone with your name and a 4-digit PIN",
           "See your games on the start screen and rejoin with one tap",
           "Pause a game and carry on later, with or without anyone who's missing",
-          "Hand out drinks after 3 right in a row",
-          "End-of-game awards and a one-tap rematch",
-          "A wrong guess with nothing bet is still a drink"
+          "Your seat is yours: nobody can play your turns from a game link"
         ]
-      },
+      }
+    ]
+  },
+  {
+    version: "2.0",
+    date: "April 2026",
+    title: "A fresh coat of paint",
+    sections: [
       {
-        heading: "At the table",
         items: [
-          "Moves show up on everyone's phone straight away",
-          "Turn alerts: a buzz when it's your turn, even with the game closed",
-          "Add the game to your home screen to use it like an app",
-          "Top drinkers: biggest drink, total drinks, and best and worst runs"
+          "Rebuilt with a modern look, replacing the old jQuery Mobile screens"
+        ]
+      }
+    ]
+  },
+  {
+    version: "1.1",
+    date: "March 2019",
+    title: "A new menu",
+    sections: [
+      {
+        items: [
+          "A new start menu",
+          "Highlighted buttons and lots of styling tweaks"
         ]
       }
     ]
   },
   {
     version: "1.0",
-    date: "2019",
+    date: "December 2018",
     title: "The original",
     sections: [
       {

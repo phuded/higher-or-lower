@@ -311,6 +311,8 @@ function WhatsNewLink({onOpen}) {
       onClick={() => {
         markReleaseSeen();
         onOpen();
+        // The link is at the bottom of the menu: start the notes at the top
+        window.scrollTo({top: 0});
       }}
     >
       Version {APP_VERSION} · What's new

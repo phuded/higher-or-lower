@@ -819,7 +819,8 @@ export function App() {
             <Logo />
             <span className="leading-tight">
               <span className="block font-display text-lg font-bold tracking-tight whitespace-nowrap text-white sm:text-xl">Higher <span className="text-gold">or</span> Lower</span>
-              <span className="app-subtitle hidden text-xs font-medium text-emerald-100/60 sm:block">The card game for serious drinkers - by Matt Carter</span>
+              {/* One line, and only where it fits beside the tabs (they show from md up) */}
+              <span className="app-subtitle hidden text-xs font-medium whitespace-nowrap text-emerald-100/60 sm:block md:hidden xl:block">The card game for serious drinkers - by Matt Carter</span>
             </span>
           </button>
           <nav className="app-tabs hidden rounded-full border border-white/10 bg-black/20 p-1 md:flex">
