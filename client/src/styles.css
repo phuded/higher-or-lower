@@ -1706,6 +1706,46 @@ button.table-pill:hover {
   animation: dialog-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
+/* The drink pop-up's photo: whole, never cropped, and shorter on short screens */
+.drink-photo {
+  position: relative;
+  display: grid;
+  height: clamp(7rem, 40svh, 16rem);
+  place-items: center;
+  overflow: hidden;
+  padding-top: 1rem;
+}
+
+/* A phone on its side */
+@media (max-height: 440px) {
+  .drink-photo {
+    height: 28svh;
+    padding-top: 0.6rem;
+  }
+}
+
+.drink-photo-fill {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(22px) brightness(0.55);
+  transform: scale(1.2);
+  mask-image: linear-gradient(to bottom, black 55%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, black 55%, transparent);
+}
+
+.drink-photo-main {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  aspect-ratio: 1;
+  border-radius: 1rem;
+  object-fit: cover;
+  box-shadow: 0 12px 30px -8px rgb(0 0 0 / 0.7);
+}
+
 /* The sign-in pop-up sits near the top, so the phone keyboard doesn't cover it */
 .dialog-backdrop.is-top {
   align-items: start;
